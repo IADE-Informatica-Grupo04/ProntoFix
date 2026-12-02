@@ -180,7 +180,7 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
                 PFSpacing.m,
               ),
               child: PFButton(
-                texto: 'Pagar $totalServico',
+                texto: 'Pagar $_total',
                 carregando: _aPagar,
                 onPressed: _aPagar ? null : _pagar,
               ),

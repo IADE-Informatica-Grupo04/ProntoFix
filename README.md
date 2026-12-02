@@ -18,7 +18,6 @@ Projeto Multidisciplinar · **Grupo 04**
 
 </div>
 
----
 
 ## 📚 Documentação
 

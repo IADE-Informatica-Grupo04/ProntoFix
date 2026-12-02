@@ -8,6 +8,7 @@ import '../data/mock_data.dart';
 import '../models/pedido.dart';
 import '../models/prestador.dart';
 import '../services/api_service.dart';
+import 'ler_qr_screen.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/estado_stepper.dart';
@@ -129,13 +130,21 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   }
 
   /// POST /pedidos/:id/chegada {codigo} — o cliente lê o QR do prestador.
+  /// Lê com a câmara; se falhar, o cliente pode escrever o código à mão.
   Future<void> _confirmarChegada() async {
     final Pedido? p = _pedido;
     if (p == null) return;
-    final String? codigo = await showDialog<String>(
-      context: context,
-      builder: (_) => const _DialogoCodigoQr(),
+    final ResultadoQr? lido = await Navigator.of(context).push<ResultadoQr>(
+      MaterialPageRoute(builder: (_) => LerQrScreen(pedidoId: p.id)),
     );
+    if (lido == null || !mounted) return;
+    String? codigo = lido.codigo;
+    if (lido.manual) {
+      codigo = await showDialog<String>(
+        context: context,
+        builder: (_) => const _DialogoCodigoQr(),
+      );
+    }
     if (codigo == null || codigo.trim().isEmpty || !mounted) return;
     try {
       final Pedido novo = await Api.confirmarChegada(p.id, codigo);
@@ -371,9 +380,8 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   }
 }
 
-/// Janela para introduzir o código do QR que o prestador mostra no ecrã.
-/// (A leitura com a câmara pode ser acrescentada com o pacote mobile_scanner;
-/// por agora o código pode ser colado ou escrito.)
+/// Janela para introduzir à mão o código do QR que o prestador mostra no ecrã
+/// (alternativa à leitura com a câmara, em LerQrScreen).
 class _DialogoCodigoQr extends StatefulWidget {
   const _DialogoCodigoQr();
 
