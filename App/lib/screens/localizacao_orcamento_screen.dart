@@ -32,6 +32,10 @@ class _LocalizacaoOrcamentoScreenState
   bool _tentou = false;
   bool _aEnviar = false;
 
+  /// Identificador da foto já enviada ao servidor. Guardado para que, se a
+  /// criação do pedido falhar, tentar de novo não envie a foto outra vez.
+  String? _fotoId;
+
   /// Estimativa pedida ao servidor (POST /pedidos/estimativa).
   Estimativa? _estimativa;
   String? _erroEstimativa;
@@ -104,10 +108,18 @@ class _LocalizacaoOrcamentoScreenState
     // livre mais próximo e devolve o id.
     setState(() => _aEnviar = true);
     try {
+      // 1) Foto (opcional): POST /pedidos/foto → foto_id
+      final bytes = widget.dados.fotoBytes;
+      if (bytes != null && _fotoId == null) {
+        _fotoId = await Api.carregarFoto(
+            bytes, widget.dados.fotoNome ?? 'foto.jpg');
+      }
+      // 2) Pedido, com o foto_id
       final pedido = await Api.criarPedido(
         categoria: widget.dados.categoria,
         descricao: widget.dados.descricao,
         morada: _morada.text.trim(),
+        fotoId: _fotoId,
       );
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil(
@@ -231,6 +243,19 @@ class _LocalizacaoOrcamentoScreenState
                               : dados.descricao,
                           style: PFText.corpoForte,
                         ),
+                        if (dados.fotoBytes != null) ...[
+                          const SizedBox(height: PFSpacing.m),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(PFRadius.botao),
+                            child: Image.memory(
+                              dados.fotoBytes!,
+                              height: 120,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              semanticLabel: 'Foto do problema',
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

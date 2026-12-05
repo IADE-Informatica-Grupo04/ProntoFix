@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -129,6 +130,12 @@ class Api {
           'Sem ligação ao servidor. Confirme que o servidor está ligado.');
     }
 
+    return _tratarResposta(resposta);
+  }
+
+  /// Converte a resposta HTTP em JSON, ou lança [ApiException] com a mensagem
+  /// de erro do servidor. Usado pelos pedidos JSON e pelo upload da foto.
+  static dynamic _tratarResposta(http.Response resposta) {
     dynamic dados;
     try {
       final String texto = utf8.decode(resposta.bodyBytes);
@@ -162,6 +169,14 @@ class Api {
           [Map<String, dynamic>? corpo]) =>
       _pedido('PATCH', caminho, corpo: corpo)
           .timeout(const Duration(seconds: 15), onTimeout: _demorou);
+
+  /// Cabeçalho de autenticação, para carregar imagens protegidas
+  /// (Image.network(..., headers: Api.cabecalhosAutenticados)).
+  static Map<String, String> get cabecalhosAutenticados =>
+      {if (token != null) 'Authorization': 'Bearer $token'};
+
+  /// Endereço completo de um caminho devolvido pela API (ex.: foto_url).
+  static String urlCompleto(String caminho) => '$enderecoApi$caminho';
 
   static Never _demorou() =>
       throw const ApiException('O servidor demorou demasiado a responder.');
@@ -251,6 +266,30 @@ class Api {
     );
   }
 
+  /// POST /pedidos/foto (multipart/form-data, campo "foto") → foto_id.
+  /// O foto_id vai depois em criarPedido(fotoId: ...). Máximo 5 MB; JPEG,
+  /// PNG ou WebP.
+  static Future<String> carregarFoto(Uint8List bytes, String nome) async {
+    final http.MultipartRequest pedido = http.MultipartRequest(
+        'POST', Uri.parse('$enderecoApi/pedidos/foto'))
+      ..headers.addAll(cabecalhosAutenticados)
+      ..files.add(http.MultipartFile.fromBytes('foto', bytes, filename: nome));
+
+    Future<String> enviar() async {
+      http.Response resposta;
+      try {
+        resposta = await http.Response.fromStream(await pedido.send());
+      } on Exception {
+        throw const ApiException(
+            'Sem ligação ao servidor. Confirme que o servidor está ligado.');
+      }
+      final dados = _tratarResposta(resposta);
+      return dados['foto_id'] as String;
+    }
+
+    return enviar().timeout(const Duration(seconds: 30), onTimeout: _demorou);
+  }
+
   /// POST /pedidos — o servidor atribui logo o prestador livre mais próximo.
   static Future<Pedido> criarPedido({
     required String categoria,
@@ -258,8 +297,10 @@ class Api {
     required String morada,
     double latitude = latitudeDemo,
     double longitude = longitudeDemo,
+    String? fotoId,
   }) async {
     return _lerPedido(await _post('/pedidos', {
+      if (fotoId != null) 'foto_id': fotoId,
       'categoria_id': await idDaCategoria(categoria),
       'descricao': descricao.isEmpty ? categoria : descricao,
       'morada': morada,

@@ -4,11 +4,14 @@ const pedidoModel = require('../models/pedido.model');
 const estimativa = require('./estimativa.service');
 const atribuicao = require('./atribuicao.service');
 const AppError = require('../utils/AppError');
+const fotos = require('./fotos.service');
 
 // O prestador vê o codigo_qr; o cliente nunca
 const vista = (p, user) => {
-  if (user.role === 'tecnico') return p;
-  const { codigo_qr, ...resto } = p;
+  // foto_url passa a ser a rota autenticada (GET /pedidos/:id/foto), nunca o ficheiro
+  const base = { ...p, foto_url: p.foto_url ? `/pedidos/${p.id}/foto` : null };
+  if (user.role === 'tecnico') return base;
+  const { codigo_qr, ...resto } = base;
   return resto;
 };
 
@@ -42,24 +45,36 @@ exports.estimar = async (d) => {
 };
 
 exports.criar = async (user, d) => {
-  const { categoria_id, descricao, morada, foto_url } = d;
+  const { categoria_id, descricao, morada, foto_id } = d;
   if (!categoria_id || !descricao || !morada) throw new AppError('Dados em falta', 400);
   const { latitude, longitude } = lerLocal(d);
+  if (foto_id && !(await fotos.caminho(foto_id))) throw new AppError('Foto inválida ou expirada', 400);
 
   const est = await estimativa.calcular(categoria_id, latitude, longitude);  // recalculado no servidor
   const id = await pedidoModel.criar({
     cliente_id: user.perfilId, categoria_id, descricao, morada, latitude, longitude,
-    foto_url: foto_url || null, ...est, codigo_qr: crypto.randomUUID(),
+    foto_url: foto_id || null, ...est, codigo_qr: crypto.randomUUID(),
   });
   await atribuicao.atribuir(id, categoria_id, latitude, longitude);
   return recarregar(user, id);
+};
+
+// Passo 1 da foto: guarda o ficheiro e devolve o foto_id a enviar em POST /pedidos
+exports.carregarFoto = async (ficheiro) => ({ foto_id: await fotos.guardar(ficheiro) });
+
+// Caminho do ficheiro, só para o cliente dono ou o prestador atribuído
+exports.caminhoFoto = async (user, id) => {
+  const p = await carregar(user, id);
+  const ficheiro = p.foto_url && (await fotos.caminho(p.foto_url));
+  if (!ficheiro) throw new AppError('Este pedido não tem foto', 404);
+  return ficheiro;
 };
 
 exports.listarDoCliente = async (user) =>
   (await pedidoModel.listarDoCliente(user.perfilId)).map((p) => vista(p, user));
 
 exports.listarDoPrestador = async (user) =>
-  pedidoModel.listarDoPrestador(user.perfilId);
+  (await pedidoModel.listarDoPrestador(user.perfilId)).map((p) => vista(p, user));
 
 exports.obter = async (user, id) => vista(await carregar(user, id), user);
 

@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../app_routes.dart';
 import '../data/mock_data.dart';
@@ -28,7 +31,11 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
   final TextEditingController _descricao = TextEditingController();
   late String _categoria = widget.categoriaInicial ?? servicos.first.nome;
   String _urgencia = 'Agora';
-  bool _temFoto = false;
+  Uint8List? _fotoBytes;
+  String? _fotoNome;
+
+  /// Limite do servidor (5 MB). O image_picker já reduz e comprime a foto.
+  static const int _tamanhoMaxFoto = 5 * 1024 * 1024;
 
   @override
   void dispose() {
@@ -43,12 +50,14 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
         categoria: _categoria,
         descricao: _descricao.text.trim(),
         urgencia: _urgencia,
+        fotoBytes: _fotoBytes,
+        fotoNome: _fotoNome,
       ),
     );
   }
 
   Future<void> _escolherFoto() async {
-    final String? escolha = await showModalBottomSheet<String>(
+    final ImageSource? origem = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: PFColors.surface,
       shape: const RoundedRectangleBorder(
@@ -68,30 +77,56 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
               _OpcaoFoto(
                 icone: PFIcons.camara,
                 texto: 'Tirar foto',
-                onTap: () => Navigator.of(ctx).pop('foto'),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
               ),
               _OpcaoFoto(
                 icone: PFIcons.galeria,
                 texto: 'Escolher da galeria',
-                onTap: () => Navigator.of(ctx).pop('foto'),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
               ),
               _OpcaoFoto(
                 icone: PFIcons.direita,
                 texto: 'Saltar',
-                onTap: () => Navigator.of(ctx).pop('saltar'),
+                onTap: () => Navigator.of(ctx).pop(),
               ),
             ],
           ),
         ),
       ),
     );
-    if (!mounted) return;
-    if (escolha == 'foto') {
-      setState(() => _temFoto = true);
+    if (!mounted || origem == null) return;
+    await _obterFoto(origem);
+  }
+
+  Future<void> _obterFoto(ImageSource origem) async {
+    try {
+      final XFile? ficheiro = await ImagePicker().pickImage(
+        source: origem,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 80,
+      );
+      if (ficheiro == null || !mounted) return; // cancelou
+      final Uint8List bytes = await ficheiro.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _tamanhoMaxFoto) {
+        PFFeedback.mostrar(context, PFTipoFeedback.erro,
+            'A foto é demasiado grande (máximo 5 MB).');
+        return;
+      }
+      setState(() {
+        _fotoBytes = bytes;
+        _fotoNome = ficheiro.name.isEmpty ? 'foto.jpg' : ficheiro.name;
+      });
+    } catch (_) {
+      // Permissão recusada, sem câmara, etc.
+      if (!mounted) return;
       PFFeedback.mostrar(
         context,
-        PFTipoFeedback.sucesso,
-        'Foto adicionada (simulado).',
+        PFTipoFeedback.erro,
+        origem == ImageSource.camera
+            ? 'Não foi possível abrir a câmara. Verifique as permissões.'
+            : 'Não foi possível abrir a galeria. Verifique as permissões.',
       );
     }
   }
@@ -154,9 +189,12 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
                     ),
                     const SizedBox(height: PFSpacing.s),
                     _CaixaFoto(
-                      temFoto: _temFoto,
+                      foto: _fotoBytes,
                       onAdicionar: _escolherFoto,
-                      onRemover: () => setState(() => _temFoto = false),
+                      onRemover: () => setState(() {
+                        _fotoBytes = null;
+                        _fotoNome = null;
+                      }),
                     ),
                     const SizedBox(height: PFSpacing.xl),
                     Text('Urgência', style: PFText.corpoForte),
@@ -224,19 +262,20 @@ class _OpcaoFoto extends StatelessWidget {
 }
 
 class _CaixaFoto extends StatelessWidget {
-  final bool temFoto;
+  final Uint8List? foto;
   final VoidCallback onAdicionar;
   final VoidCallback onRemover;
 
   const _CaixaFoto({
-    required this.temFoto,
+    required this.foto,
     required this.onAdicionar,
     required this.onRemover,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (temFoto) {
+    final Uint8List? bytes = foto;
+    if (bytes != null) {
       return Container(
         padding: const EdgeInsets.all(PFSpacing.m),
         decoration: BoxDecoration(
@@ -246,17 +285,14 @@ class _CaixaFoto extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: PFColors.tint,
-                borderRadius: BorderRadius.circular(PFRadius.botao),
-              ),
-              child: const Icon(
-                PFIcons.imagem,
-                size: 28,
-                color: PFColors.primaryPressed,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(PFRadius.botao),
+              child: Image.memory(
+                bytes,
+                width: 64,
+                height: 64,
+                fit: BoxFit.cover,
+                semanticLabel: 'Pré-visualização da foto',
               ),
             ),
             const SizedBox(width: PFSpacing.m),

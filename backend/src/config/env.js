@@ -1,3 +1,4 @@
+const path = require('path');
 require('dotenv').config();
 
 const required = ['DB_HOST', 'DB_USER', 'DB_NAME', 'JWT_SECRET'];
@@ -10,6 +11,8 @@ module.exports = {
   port: Number(process.env.PORT) || 3000,
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
+  // Pasta das fotos enviadas (por omissão backend/uploads)
+  uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '..', '..', 'uploads'),
   db: {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT) || 3306,

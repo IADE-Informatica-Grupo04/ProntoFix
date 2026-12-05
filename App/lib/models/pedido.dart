@@ -85,6 +85,9 @@ class Pedido {
   final int? tempoEstimadoMin;
   final double? precoFinal;
 
+  /// Caminho da foto do problema na API (GET /pedidos/:id/foto); null se não há.
+  final String? fotoUrl;
+
   /// Só vem nas respostas ao prestador (é ele que mostra o QR).
   final String? codigoQr;
 
@@ -115,6 +118,7 @@ class Pedido {
     this.precoEstimado,
     this.tempoEstimadoMin,
     this.precoFinal,
+    this.fotoUrl,
     this.codigoQr,
     this.pago = false,
     this.estrelas,
@@ -124,6 +128,8 @@ class Pedido {
     this.prestadorLatitude,
     this.prestadorLongitude,
   });
+
+  bool get temFoto => fotoUrl != null && fotoUrl!.isNotEmpty;
 
   bool get ativo =>
       estado != EstadoPedido.concluido && estado != EstadoPedido.cancelado;
@@ -194,6 +200,7 @@ class Pedido {
       precoEstimado: precoEstimado,
       tempoEstimadoMin: tempo,
       precoFinal: precoFinal,
+      fotoUrl: json['foto_url'] as String?,
       codigoQr: json['codigo_qr'] as String?,
       pago: pago,
       estrelas: (json['estrelas'] as num?)?.toInt(),

@@ -13,6 +13,7 @@ import '../widgets/pf_card.dart';
 import '../widgets/pf_chip.dart';
 import '../widgets/pf_controlos.dart';
 import '../widgets/pf_feedback.dart';
+import '../widgets/pf_foto_pedido.dart';
 import '../widgets/pf_text_field.dart';
 import '../widgets/pf_titulo_seccao.dart';
 import '../widgets/pf_top_bar.dart';
@@ -371,6 +372,10 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
           if (s.clienteTelefone != null) ...[
             const SizedBox(height: 2),
             Text('Tel.: ${s.clienteTelefone}', style: PFText.secundario),
+          ],
+          if (s.temFoto) ...[
+            const SizedBox(height: PFSpacing.m),
+            PFFotoPedido(caminho: s.fotoUrl!),
           ],
           if (s.tempoEstimadoMin != null && s.estadoApi == 'atribuido') ...[
             const SizedBox(height: 2),
