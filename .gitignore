@@ -1,4 +1,5 @@
 App/.dart_tool
 
 backend/.env
+backend/uploads/
 backend/node_modules/
