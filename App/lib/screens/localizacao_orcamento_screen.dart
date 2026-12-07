@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../app_routes.dart';
 import '../models/dados_pedido.dart';
 import '../services/api_service.dart';
+import '../services/gps_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
-import '../widgets/mapa_placeholder.dart';
+import '../widgets/pf_mapa.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_card.dart';
 import '../widgets/pf_feedback.dart';
@@ -26,11 +28,14 @@ class LocalizacaoOrcamentoScreen extends StatefulWidget {
 
 class _LocalizacaoOrcamentoScreenState
     extends State<LocalizacaoOrcamentoScreen> {
-  static const String _moradaGps = 'Rua das Flores 24, 2.º Esq., Lisboa';
-
   final TextEditingController _morada = TextEditingController();
   bool _tentou = false;
   bool _aEnviar = false;
+
+  /// Posição do GPS (null se o cliente não a deu) e a morada que dela veio.
+  /// Se o cliente alterar a morada à mão, as coordenadas passam a vir dela.
+  LatLng? _posicao;
+  String _moradaDoGps = '';
 
   /// Identificador da foto já enviada ao servidor. Guardado para que, se a
   /// criação do pedido falhar, tentar de novo não envie a foto outra vez.
@@ -50,7 +55,11 @@ class _LocalizacaoOrcamentoScreenState
   Future<void> _carregarEstimativa() async {
     try {
       // POST /pedidos/estimativa {categoria_id, latitude, longitude}
-      final e = await Api.estimativa(widget.dados.categoria);
+      final e = await Api.estimativa(
+        widget.dados.categoria,
+        latitude: _posicao?.latitude ?? latitudeDemo,
+        longitude: _posicao?.longitude ?? longitudeDemo,
+      );
       if (mounted) setState(() => _estimativa = e);
     } on ApiException catch (e) {
       if (mounted) setState(() => _erroEstimativa = e.mensagem);
@@ -76,18 +85,40 @@ class _LocalizacaoOrcamentoScreenState
     );
     if (!mounted) return;
     if (permitir) {
-      setState(() => _morada.text = _moradaGps);
-      PFFeedback.mostrar(
-        context,
-        PFTipoFeedback.sucesso,
-        'Localização encontrada.',
-      );
+      await _usarGps();
     } else {
       PFFeedback.mostrar(
         context,
         PFTipoFeedback.info,
         'Sem problema. Escreva a morada abaixo.',
       );
+    }
+  }
+
+  /// GPS → posição, morada (geocodificação inversa) e nova estimativa.
+  Future<void> _usarGps() async {
+    try {
+      final LatLng pos = await Gps.posicaoAtual();
+      final String? morada = await Gps.moradaDe(pos);
+      if (!mounted) return;
+      setState(() {
+        _posicao = pos;
+        _moradaDoGps = morada ?? '';
+        if (morada != null) _morada.text = morada;
+        _estimativa = null;
+        _erroEstimativa = null;
+      });
+      PFFeedback.mostrar(
+        context,
+        morada == null ? PFTipoFeedback.info : PFTipoFeedback.sucesso,
+        morada == null
+            ? 'Localização encontrada. Escreva a morada.'
+            : 'Localização encontrada.',
+      );
+      _carregarEstimativa();
+    } on GpsException catch (e) {
+      if (!mounted) return;
+      PFFeedback.mostrar(context, PFTipoFeedback.erro, e.mensagem);
     }
   }
 
@@ -108,6 +139,18 @@ class _LocalizacaoOrcamentoScreenState
     // livre mais próximo e devolve o id.
     setState(() => _aEnviar = true);
     try {
+      // Coordenadas: do GPS, ou da morada escrita se foi alterada à mão
+      LatLng? local = _posicao;
+      if (local == null || _morada.text.trim() != _moradaDoGps) {
+        local = await Gps.coordenadasDe(_morada.text.trim()) ?? local;
+      }
+      if (local == null) {
+        if (!mounted) return;
+        setState(() => _aEnviar = false);
+        PFFeedback.mostrar(context, PFTipoFeedback.erro,
+            'Não foi possível localizar esta morada. Use o GPS ou confirme a morada.');
+        return;
+      }
       // 1) Foto (opcional): POST /pedidos/foto → foto_id
       final bytes = widget.dados.fotoBytes;
       if (bytes != null && _fotoId == null) {
@@ -119,6 +162,8 @@ class _LocalizacaoOrcamentoScreenState
         categoria: widget.dados.categoria,
         descricao: widget.dados.descricao,
         morada: _morada.text.trim(),
+        latitude: local.latitude,
+        longitude: local.longitude,
         fotoId: _fotoId,
       );
       if (!mounted) return;
@@ -157,7 +202,7 @@ class _LocalizacaoOrcamentoScreenState
                   PFSpacing.l,
                 ),
                 children: [
-                  const MapaPlaceholder(altura: 180),
+                  PFMapa(altura: 180, destino: _posicao),
                   const SizedBox(height: PFSpacing.l),
                   PFTextField(
                     etiqueta: 'Morada',
@@ -175,7 +220,7 @@ class _LocalizacaoOrcamentoScreenState
                       style: TextButton.styleFrom(
                         minimumSize: const Size(PFSpacing.alvo, PFSpacing.alvo),
                       ),
-                      onPressed: _pedirPermissao,
+                      onPressed: _usarGps,
                       icon: const Icon(
                         PFIcons.navegacao,
                         size: 20,

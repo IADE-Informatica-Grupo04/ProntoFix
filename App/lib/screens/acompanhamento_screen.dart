@@ -2,17 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../app_routes.dart';
 import '../data/mock_data.dart';
 import '../models/pedido.dart';
 import '../models/prestador.dart';
 import '../services/api_service.dart';
+import '../services/seguimento_prestador.dart';
 import 'ler_qr_screen.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/estado_stepper.dart';
-import '../widgets/mapa_placeholder.dart';
+import '../widgets/pf_mapa.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_card.dart';
 import '../widgets/pf_chip.dart';
@@ -39,6 +41,13 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   String? _erro;
   Timer? _atualizacao;
 
+  /// Posição do prestador no mapa (real ou simulada: config/gps_config.dart).
+  final SeguimentoPrestador _seguimento = SeguimentoPrestador();
+
+  LatLng? get _destino => (_pedido?.latitude != null && _pedido?.longitude != null)
+      ? LatLng(_pedido!.latitude!, _pedido!.longitude!)
+      : null;
+
   EstadoPedido get _estado => _pedido?.estado ?? EstadoPedido.procurar;
 
   /// Prestador vindo do servidor (ou o de exemplo, enquanto não há).
@@ -61,6 +70,7 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   @override
   void dispose() {
     _atualizacao?.cancel();
+    _seguimento.dispose();
     super.dispose();
   }
 
@@ -79,6 +89,7 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
         _pedido = novo;
         _erro = null;
       });
+      _seguimento.atualizar(novo);
       if (antes != null && antes != novo.estado) _avisarMudanca(novo);
       if (!novo.ativo) _atualizacao?.cancel();
     } on ApiException catch (e) {
@@ -150,6 +161,7 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
       final Pedido novo = await Api.confirmarChegada(p.id, codigo);
       if (!mounted) return;
       setState(() => _pedido = novo);
+      _seguimento.atualizar(novo);
       PFFeedback.mostrar(
           context, PFTipoFeedback.sucesso, 'Chegada confirmada.');
     } on ApiException catch (e) {
@@ -254,8 +266,10 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
                     PFSpacing.l,
                   ),
                   children: [
-                    MapaPlaceholder(
+                    PFMapa(
                       altura: 200,
+                      destino: _destino,
+                      prestador: _seguimento.posicao,
                       mostrarPrestador: prestadorVisivel,
                     ),
                     const SizedBox(height: PFSpacing.l),

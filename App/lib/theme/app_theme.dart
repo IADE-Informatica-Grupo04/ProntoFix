@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Paleta do Style Guide (secção 3). O azul é a cor de ação, o ciano é o
+/// Paleta do Style Guide. O azul é a cor de ação, o ciano é o
 /// realce da marca. As variantes "Text" só se usam em texto (contraste AA).
 class PFColors {
   PFColors._();

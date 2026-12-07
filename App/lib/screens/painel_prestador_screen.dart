@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../config/gps_config.dart';
 import '../models/pedido.dart';
 import '../services/api_service.dart';
+import '../services/gps_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_button.dart';
@@ -50,6 +53,10 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
   String? _erro;
   Timer? _atualizacao;
 
+  // Modo real: GPS do prestador enviado ao servidor
+  StreamSubscription<LatLng>? _gps;
+  DateTime? _ultimoEnvioGps;
+
   @override
   void initState() {
     super.initState();
@@ -63,18 +70,57 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
   @override
   void dispose() {
     _atualizacao?.cancel();
+    _gps?.cancel();
     super.dispose();
   }
 
   /// Só técnicos disponíveis e com localização recebem pedidos.
   Future<void> _entrarEmServico() async {
     try {
-      await Api.atualizarLocalizacao(); // sem GPS: localização de exemplo
+      await _iniciarLocalizacao();
       await Api.definirDisponibilidade(_disponivel);
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
     }
     await _carregar();
+  }
+
+  /// Simulação ligada → localização de exemplo (o cliente simula o trajeto).
+  /// Simulação desligada → GPS real: envia a posição agora e sempre que se
+  /// desloca (PATCH /prestadores/me/localizacao). Só funciona com a app aberta.
+  Future<void> _iniciarLocalizacao() async {
+    if (simularDeslocamentoTecnico) {
+      await Api.atualizarLocalizacao();
+      return;
+    }
+    try {
+      final LatLng pos = await Gps.posicaoAtual();
+      await Api.atualizarLocalizacao(
+          latitude: pos.latitude, longitude: pos.longitude);
+      _gps = Gps.acompanhar().listen(
+        _aoMover,
+        onError: (Object e) {
+          if (mounted && e is GpsException) {
+            PFFeedback.mostrar(context, PFTipoFeedback.erro, e.mensagem);
+          }
+        },
+      );
+    } on GpsException catch (e) {
+      if (mounted) PFFeedback.mostrar(context, PFTipoFeedback.erro, e.mensagem);
+    }
+  }
+
+  Future<void> _aoMover(LatLng pos) async {
+    final DateTime agora = DateTime.now();
+    final DateTime? ultimo = _ultimoEnvioGps;
+    if (ultimo != null && agora.difference(ultimo) < intervaloEnvioGps) return;
+    _ultimoEnvioGps = agora;
+    try {
+      await Api.atualizarLocalizacao(
+          latitude: pos.latitude, longitude: pos.longitude);
+    } on ApiException {
+      // Falha pontual de rede: a próxima posição tenta de novo.
+    }
   }
 
   /// GET /prestadores/me/pedidos
