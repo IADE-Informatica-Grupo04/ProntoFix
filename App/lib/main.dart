@@ -6,7 +6,7 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Recupera a sessão guardada (se houver) antes de desenhar o primeiro ecrã.
+  // Recupera a sessão guardada (se houver) antes de desenhar o primeiro ecrã. (utiliza o flutter secure storage e não o SharedPreferences)
   final bool temSessao = await Api.restaurarSessao();
   runApp(ProntoFixApp(temSessao: temSessao));
 }
