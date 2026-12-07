@@ -1,6 +1,6 @@
 /// Configuração do GPS e da simulação do deslocamento do técnico.
 ///
-/// ▶ INTERRUPTOR PRINCIPAL: [simularDeslocamentoTecnico]
+///  variavel PRINCIPAL: [simularDeslocamentoTecnico]
 ///
 ///   true  → o técnico "anda" sozinho, em linha reta, da posição inicial até à
 ///           morada do cliente (ver [duracaoSimulacao]). Serve para testar o mapa

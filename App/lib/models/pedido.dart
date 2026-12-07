@@ -164,8 +164,8 @@ class Pedido {
             nome: nomePrestador,
             profissao: profissaoDe(categoria),
             avaliacao: _numero(json['prestador_avaliacao']) ?? 0,
-            numAvaliacoes: 0,
-            servicos: 0,
+            numAvaliacoes: (json['prestador_num_avaliacoes'])?.toInt(),
+            servicos: (json['prestador_servicos'])?.toInt(),
             etaMinutos: tempo ?? 15,
             telefone: json['prestador_telefone'] as String?,
           );

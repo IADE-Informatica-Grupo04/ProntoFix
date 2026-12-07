@@ -2,16 +2,21 @@
 const db = require('../config/db');
 
 const BASE = `
+  
   SELECT p.*, c.nome AS categoria,
-         cu.nome AS cliente_nome,
-         tu.nome AS prestador_nome, t.avaliacao_media AS prestador_avaliacao,
-         t.latitude AS prestador_latitude, t.longitude AS prestador_longitude
+        cu.nome AS cliente_nome,
+        tu.nome AS prestador_nome, t.avaliacao_media AS prestador_avaliacao,
+        t.latitude AS prestador_latitude, t.longitude AS prestador_longitude,
+        (SELECT COUNT(*) FROM avaliacao a WHERE a.tecnico_id = t.id) AS prestador_num_avaliacoes,
+        (SELECT COUNT(*) FROM pedido x
+          WHERE x.tecnico_id = t.id AND x.estado = 'concluido') AS prestador_servicos
     FROM pedido p
     JOIN categoria_servico c ON c.id = p.categoria_id
     JOIN cliente cl          ON cl.id = p.cliente_id
     JOIN utilizador cu       ON cu.id = cl.utilizador_id
     LEFT JOIN tecnico t      ON t.id = p.tecnico_id
-    LEFT JOIN utilizador tu  ON tu.id = t.utilizador_id`;
+    LEFT JOIN utilizador tu  ON tu.id = t.utilizador_id   
+    `;
 
 exports.criar = async (p) => {
   const [r] = await db.execute(
