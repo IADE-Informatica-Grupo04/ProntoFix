@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 
 import 'app_routes.dart';
+import 'services/api_service.dart';
 import 'theme/app_theme.dart';
 
-void main() {
-  runApp(const ProntoFixApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Recupera a sessão guardada (se houver) antes de desenhar o primeiro ecrã.
+  final bool temSessao = await Api.restaurarSessao();
+  runApp(ProntoFixApp(temSessao: temSessao));
 }
 
 class ProntoFixApp extends StatelessWidget {
-  const ProntoFixApp({super.key});
+  final bool temSessao;
+
+  const ProntoFixApp({super.key, this.temSessao = false});
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +22,19 @@ class ProntoFixApp extends StatelessWidget {
       title: 'ProntoFix',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      initialRoute: AppRoutes.splash,
+      // Com sessão guardada abre logo o ecrã principal (cliente ou prestador).
+      onGenerateInitialRoutes: (String inicial) {
+        final String nome = temSessao ? AppRoutes.home : AppRoutes.splash;
+        return [
+          MaterialPageRoute<void>(
+            settings: RouteSettings(
+              name: nome,
+              arguments: temSessao ? Api.utilizador!.prestador : null,
+            ),
+            builder: AppRoutes.routes[nome]!,
+          ),
+        ];
+      },
       routes: AppRoutes.routes,
     );
   }

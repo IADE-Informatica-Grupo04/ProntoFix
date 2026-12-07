@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../models/pedido.dart';
+import 'sessao_storage.dart';
 
 /// Endereço do servidor.
 ///
@@ -96,6 +97,31 @@ class Api {
     token = null;
     utilizador = null;
     _categorias = null;
+    unawaited(SessaoStorage.apagar()); // esquece a sessão guardada
+  }
+
+  /// Chamada no arranque: recupera a sessão guardada e confirma no servidor
+  /// que o token ainda é válido. Devolve true se há sessão.
+  ///  - token recusado (401, p. ex. expirado) → apaga a sessão e devolve false;
+  ///  - servidor inacessível → mantém a sessão (o utilizador pode estar offline).
+  static Future<bool> restaurarSessao() async {
+    final guardada = await SessaoStorage.ler();
+    if (guardada == null) return false;
+    try {
+      utilizador = Utilizador.fromJson(guardada.utilizador);
+      token = guardada.token;
+    } catch (_) {
+      terminarSessao();
+      return false;
+    }
+    try {
+      await _get('/auth/me').timeout(const Duration(seconds: 5));
+    } on ApiException catch (e) {
+      if (e.codigo == 401) return false; // _tratarResposta já limpou a sessão
+    } on TimeoutException {
+      // arranque lento: segue com a sessão guardada
+    }
+    return sessaoIniciada;
   }
 
   // -------------------------------------------------------------- base
@@ -202,6 +228,8 @@ class Api {
     token = json['token'] as String;
     utilizador =
         Utilizador.fromJson(json['utilizador'] as Map<String, dynamic>);
+    unawaited(SessaoStorage.guardar(
+        token!, json['utilizador'] as Map<String, dynamic>));
   }
 
   /// POST /auth/login
