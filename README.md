@@ -376,7 +376,7 @@ ProntoFix/
 - [x] Modelo ER e base de dados
 - [x] API REST
 - [x] App Flutter (cliente e prestador)
-- [ ] Notificações, mapa em tempo real e QR Code
+- [X] Notificações, mapa em tempo real e QR Code
 - [ ] Testes funcionais e de usabilidade
 - [ ] Relatório final, poster e vídeo
 
