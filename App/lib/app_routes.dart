@@ -4,12 +4,14 @@ import 'models/dados_pedido.dart';
 import 'screens/acompanhamento_screen.dart';
 import 'screens/ajuda_screen.dart';
 import 'screens/avaliacao_screen.dart';
-import 'screens/chat_screen.dart';
+import 'screens/dados_pessoais_screen.dart';
+import 'screens/detalhe_pedido_screen.dart';
 import 'screens/localizacao_orcamento_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/novo_pedido_screen.dart';
 import 'screens/pagamento_screen.dart';
+import 'screens/pagamentos_screen.dart';
 import 'screens/registo_screen.dart';
 import 'screens/splash_screen.dart';
 
@@ -35,8 +37,15 @@ class AppRoutes {
   /// Argumento: int com o id do pedido no servidor.
   static const String acompanhamento = '/acompanhamento';
 
-  /// Argumento opcional: String com o nome da conversa.
-  static const String chat = '/chat';
+  /// Argumento: int com o id do pedido (detalhe de um pedido terminado).
+  static const String detalhe = '/pedido';
+
+  /// Dados da conta e alteração da palavra-passe.
+  static const String dadosPessoais = '/dados-pessoais';
+
+  /// Pagamentos feitos (cliente) ou recebidos (prestador).
+  static const String pagamentos = '/pagamentos';
+
   /// Argumento: int com o id do pedido (pagamento e avaliação).
   static const String pagamento = '/pagamento';
   static const String avaliacao = '/avaliacao';
@@ -56,19 +65,16 @@ class AppRoutes {
         ),
     localizacao: (context) => LocalizacaoOrcamentoScreen(
           dados: (ModalRoute.of(context)?.settings.arguments as DadosPedido?) ??
-              const DadosPedido(
-                categoria: 'Canalização',
-                descricao: 'Fuga na cozinha',
-                urgencia: 'Agora',
-              ),
+              const DadosPedido(categoria: '', descricao: ''),
         ),
     acompanhamento: (context) => AcompanhamentoScreen(
           pedidoId: ModalRoute.of(context)?.settings.arguments as int?,
         ),
-    chat: (context) => ChatScreen(
-          nome: (ModalRoute.of(context)?.settings.arguments as String?) ??
-              'Conversa',
+    detalhe: (context) => DetalhePedidoScreen(
+          pedidoId: ModalRoute.of(context)?.settings.arguments as int?,
         ),
+    dadosPessoais: (context) => const DadosPessoaisScreen(),
+    pagamentos: (context) => const PagamentosScreen(),
     pagamento: (context) => PagamentoScreen(
           pedidoId: ModalRoute.of(context)?.settings.arguments as int?,
         ),

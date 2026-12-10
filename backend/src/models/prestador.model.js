@@ -11,10 +11,10 @@ exports.maisProximo = async (categoriaId, lat, lng, pedidoId = null) => {
               POWER(SIN(RADIANS(u.uti_longitude - ?) / 2), 2)
             )) AS distancia_km
        FROM tecnico t
-       JOIN utilizador u ON u.id = t.tec_uti_id
+       JOIN utilizador u ON u.uti_id = t.tec_uti_id
        JOIN categoria_servico c ON c.cts_id = ? AND t.tec_especialidade = c.cts_nome
       WHERE t.tec_disponivel = 1
-        AND t.tec_latitude IS NOT NULL
+        AND u.uti_latitude IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM pedido p
                          WHERE p.ped_tec_id = t.tec_id
                            AND p.ped_estado IN ('atribuido','a_caminho','no_local','em_curso'))
@@ -30,7 +30,11 @@ exports.maisProximo = async (categoriaId, lat, lng, pedidoId = null) => {
 exports.definirDisponibilidade = (id, disponivel) =>
   db.execute('UPDATE tecnico SET tec_disponivel = ? WHERE tec_id = ?', [disponivel ? 1 : 0, id]);
 
+// A posição atual do técnico é a do seu utilizador (uti_latitude/uti_longitude);
+// tec_localizacao_em regista quando foi atualizada.
 exports.atualizarLocalizacao = (id, lat, lng) =>
   db.execute(
-    'UPDATE tecnico SET tec_latitude = ?, tec_longitude = ?, tec_localizacao_em = NOW() WHERE tec_id = ?',
+    `UPDATE tecnico t JOIN utilizador u ON u.uti_id = t.tec_uti_id
+        SET u.uti_latitude = ?, u.uti_longitude = ?, t.tec_localizacao_em = NOW()
+      WHERE t.tec_id = ?`,
     [lat, lng, id]);

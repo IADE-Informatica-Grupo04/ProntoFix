@@ -12,8 +12,10 @@ const BASE = `
          p.ped_criado_em AS criado_em, p.ped_concluido_em AS concluido_em,
          c.cts_nome AS categoria,
          cu.uti_nome AS cliente_nome,
-         tu.uti_nome AS prestador_nome, t.tec_avaliacao_media AS prestador_avaliacao,
-         t.tec_latitude AS prestador_latitude, t.tec_longitude AS prestador_longitude,
+         cu.uti_telefone AS cliente_telefone,
+         tu.uti_nome AS prestador_nome, tu.uti_telefone AS prestador_telefone,
+         t.tec_avaliacao_media AS prestador_avaliacao,
+         tu.uti_latitude AS prestador_latitude, tu.uti_longitude AS prestador_longitude,
          (SELECT GREATEST(TIMESTAMPDIFF(SECOND, NOW(), o.peo_expira_em), 0)
             FROM pedido_oferta o
            WHERE o.peo_ped_id = p.ped_id AND o.peo_tec_id = p.ped_tec_id
@@ -21,14 +23,17 @@ const BASE = `
          (SELECT COUNT(*) FROM avaliacao a WHERE a.ava_tec_id = t.tec_id) AS prestador_num_avaliacoes,
          (SELECT COUNT(*) FROM pedido x
            WHERE x.ped_tec_id = t.tec_id AND x.ped_estado = 'concluido') AS prestador_servicos,
-         (SELECT a2.ava_estrelas FROM avaliacao a2 WHERE a2.ava_ped_id = p.ped_id) AS estrelas,
-         EXISTS (SELECT 1 FROM pagamento g WHERE g.pag_ped_id = p.ped_id) AS pago
+         av.ava_estrelas AS estrelas, av.ava_comentario AS avaliacao_comentario,
+         g.pag_id IS NOT NULL AS pago, g.pag_metodo AS pagamento_metodo,
+         g.pag_valor AS pagamento_valor, g.pag_pagamento_em AS pagamento_em
     FROM pedido p
     JOIN categoria_servico c ON c.cts_id = p.ped_cts_id
     JOIN cliente cl          ON cl.cli_id = p.ped_cli_id
     JOIN utilizador cu       ON cu.uti_id = cl.cli_uti_id
     LEFT JOIN tecnico t      ON t.tec_id = p.ped_tec_id
-    LEFT JOIN utilizador tu  ON tu.uti_id = t.tec_uti_id`;
+    LEFT JOIN utilizador tu  ON tu.uti_id = t.tec_uti_id
+    LEFT JOIN avaliacao av   ON av.ava_ped_id = p.ped_id
+    LEFT JOIN pagamento g    ON g.pag_ped_id = p.ped_id`;
 
 // Acrescenta a cada pedido foto_ids: [ids de foto, pela ordem de envio].
 // Uma só query para todos os pedidos (em vez de uma por pedido).
@@ -47,8 +52,9 @@ async function anexarFotos(rows) {
 }
 
 // Cria o pedido e regista as suas fotos (foto + foto_pedido) na mesma transação.
-// fotosRefs: nomes de ficheiro já guardados em disco (ver fotos.service.js).
-exports.criar = async (p, fotosRefs = []) => {
+// fotosRefs: nomes de ficheiro já guardados em disco (ver fotos.service.js);
+// utilizadorId fica como dono de cada foto (foto.fot_uti_id).
+exports.criar = async (p, fotosRefs = [], utilizadorId = null) => {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
@@ -60,7 +66,7 @@ exports.criar = async (p, fotosRefs = []) => {
        p.preco_estimado, p.tempo_estimado_min, p.codigo_qr]
     );
     for (const ref of fotosRefs) {
-      const [f] = await conn.execute('INSERT INTO foto (fot_url) VALUES (?)', [ref]);
+      const [f] = await conn.execute('INSERT INTO foto (fot_url, fot_uti_id) VALUES (?, ?)', [ref, utilizadorId]);
       await conn.execute('INSERT INTO foto_pedido (fop_fot_id, fop_ped_id) VALUES (?, ?)',
         [f.insertId, r.insertId]);
     }
@@ -90,6 +96,34 @@ exports.listarDoPrestador = async (tecnicoId) => {
         AND p.ped_estado IN ('atribuido','a_caminho','no_local','em_curso')
       ORDER BY p.ped_criado_em DESC`, [tecnicoId]);
   return anexarFotos(rows);
+};
+
+// Serviços já terminados do prestador (concluídos ou cancelados), os mais recentes primeiro
+exports.listarHistoricoDoPrestador = async (tecnicoId) => {
+  const [rows] = await db.execute(
+    `${BASE} WHERE p.ped_tec_id = ? AND p.ped_estado IN ('concluido','cancelado')
+      ORDER BY COALESCE(p.ped_concluido_em, p.ped_criado_em) DESC`, [tecnicoId]);
+  return anexarFotos(rows);
+};
+
+// Pagamentos de um cliente (coluna ped_cli_id) ou de um técnico (ped_tec_id)
+exports.listarPagamentos = async (coluna, perfilId) => {
+  const filtro = { cliente: 'p.ped_cli_id', tecnico: 'p.ped_tec_id' }[coluna];
+  if (!filtro) throw new Error(`Filtro inválido: ${coluna}`);
+  const [rows] = await db.execute(
+    `SELECT g.pag_id AS id, g.pag_ped_id AS pedido_id, g.pag_valor AS valor,
+            g.pag_metodo AS metodo, g.pag_pagamento_em AS pago_em,
+            c.cts_nome AS categoria, cu.uti_nome AS cliente_nome, tu.uti_nome AS prestador_nome
+       FROM pagamento g
+       JOIN pedido p            ON p.ped_id = g.pag_ped_id
+       JOIN categoria_servico c ON c.cts_id = p.ped_cts_id
+       JOIN cliente cl          ON cl.cli_id = p.ped_cli_id
+       JOIN utilizador cu       ON cu.uti_id = cl.cli_uti_id
+       LEFT JOIN tecnico t      ON t.tec_id = p.ped_tec_id
+       LEFT JOIN utilizador tu  ON tu.uti_id = t.tec_uti_id
+      WHERE ${filtro} = ?
+      ORDER BY g.pag_pagamento_em DESC, g.pag_id DESC`, [perfilId]);
+  return rows;
 };
 
 // Nome do ficheiro de uma foto, só se pertencer mesmo a esse pedido (senão null)
@@ -159,6 +193,7 @@ exports.avaliar = async ({ pedido_id, cliente_id, tecnico_id, estrelas, comentar
   }
 };
 
-// Regista o pagamento (1 por pedido: pag_ped_id é UNIQUE → ER_DUP_ENTRY se já pago)
-exports.pagar = (pedidoId, metodo) =>
-  db.execute('INSERT INTO pagamento (pag_ped_id, pag_metodo) VALUES (?, ?)', [pedidoId, metodo]);
+// Regista o pagamento (1 por pedido: pag_ped_id é UNIQUE → ER_DUP_ENTRY se já pago).
+// metodo: MBWay | Cartao | Monetario (ENUM da tabela); valor em euros.
+exports.pagar = (pedidoId, metodo, valor) =>
+  db.execute('INSERT INTO pagamento (pag_ped_id, pag_metodo, pag_valor) VALUES (?, ?, ?)', [pedidoId, metodo, valor]);

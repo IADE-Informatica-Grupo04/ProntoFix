@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
 import '../models/dados_pedido.dart';
+import '../models/servico.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_chip.dart';
-import '../widgets/pf_controlos.dart';
+import '../widgets/pf_card.dart';
 import '../widgets/pf_feedback.dart';
 import '../widgets/pf_fluxo_pedido.dart';
 import '../widgets/pf_text_field.dart';
@@ -29,14 +30,42 @@ class NovoPedidoScreen extends StatefulWidget {
 
 class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
   final TextEditingController _descricao = TextEditingController();
-  late String _categoria = widget.categoriaInicial ?? servicos.first.nome;
-  String _urgencia = 'Agora';
+  String _categoria = '';
+  List<Servico> _servicos = [];
+  bool _aCarregarServicos = true;
   final List<FotoLocal> _fotos = <FotoLocal>[];
 
   /// Limites do servidor: 5 fotos por pedido, 5 MB cada (o image_picker já
   /// reduz e comprime).
   static const int _maxFotos = 5;
   static const int _tamanhoMaxFoto = 5 * 1024 * 1024;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarServicos();
+  }
+
+  /// GET /categorias — os serviços que existem no servidor.
+  Future<void> _carregarServicos() async {
+    setState(() => _aCarregarServicos = true);
+    try {
+      final lista = await Api.categorias();
+      if (!mounted) return;
+      setState(() {
+        _servicos = lista;
+        final bool existe =
+            lista.any((s) => s.nome == widget.categoriaInicial);
+        _categoria = existe
+            ? widget.categoriaInicial!
+            : (lista.isEmpty ? '' : lista.first.nome);
+        _aCarregarServicos = false;
+      });
+    } on ApiException {
+      if (!mounted) return;
+      setState(() => _aCarregarServicos = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -50,7 +79,6 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
       arguments: DadosPedido(
         categoria: _categoria,
         descricao: _descricao.text.trim(),
-        urgencia: _urgencia,
         fotos: List<FotoLocal>.of(_fotos),
       ),
     );
@@ -137,7 +165,7 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
                 : '$grandes fotos são demasiado grandes (máximo 5 MB).');
       } else if (escolhidas.length > lugares) {
         PFFeedback.mostrar(context, PFTipoFeedback.info,
-            'Só cabem $_maxFotos fotos.');
+            'Só cabem $_maxFotos fotos: juntei as primeiras $lugares.');
       }
     } catch (_) {
       // Permissão recusada, sem câmara, etc.
@@ -154,7 +182,8 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bool podeContinuar = _descricao.text.trim().isNotEmpty;
+    final bool podeContinuar =
+        _descricao.text.trim().isNotEmpty && _categoria.isNotEmpty;
 
     return PFFluxoPedido(
       child: Scaffold(
@@ -178,19 +207,34 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
                   children: [
                     Text('Serviço', style: PFText.corpoForte),
                     const SizedBox(height: PFSpacing.s),
-                    Wrap(
-                      spacing: PFSpacing.s,
-                      runSpacing: PFSpacing.s,
-                      children: [
-                        for (final s in servicos)
-                          PFChip(
-                            texto: s.nome,
-                            icone: s.icone,
-                            selecionado: _categoria == s.nome,
-                            onTap: () => setState(() => _categoria = s.nome),
+                    if (_aCarregarServicos)
+                      const Center(child: CircularProgressIndicator())
+                    else if (_servicos.isEmpty)
+                      PFCard(
+                        cor: PFColors.warningBg,
+                        corBorda: PFColors.warningBg,
+                        onTap: _carregarServicos,
+                        child: Text(
+                          'Não foi possível carregar os serviços. Toque para tentar de novo.',
+                          style: PFText.secundario.copyWith(
+                            color: PFColors.warningText,
                           ),
-                      ],
-                    ),
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: PFSpacing.s,
+                        runSpacing: PFSpacing.s,
+                        children: [
+                          for (final s in _servicos)
+                            PFChip(
+                              texto: s.nome,
+                              icone: s.icone,
+                              selecionado: _categoria == s.nome,
+                              onTap: () => setState(() => _categoria = s.nome),
+                            ),
+                        ],
+                      ),
                     const SizedBox(height: PFSpacing.xl),
                     PFTextField(
                       etiqueta: 'O que se passa?',
@@ -214,17 +258,6 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
                       maximo: _maxFotos,
                       onAdicionar: _escolherFoto,
                       onRemover: (i) => setState(() => _fotos.removeAt(i)),
-                    ),
-                    const SizedBox(height: PFSpacing.xl),
-                    Text('Urgência', style: PFText.corpoForte),
-                    const SizedBox(height: PFSpacing.s),
-                    PFSegmentado(
-                      opcoes: const ['Normal', 'Hoje', 'Agora'],
-                      selecionado: _urgencia,
-                      onChanged: (v) => setState(() => _urgencia = v),
-                      corSelecionada: (opcao) => opcao == 'Agora'
-                          ? PFColors.warningText
-                          : PFColors.primaryPressed,
                     ),
                   ],
                 ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
 import '../models/prestador.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -27,7 +26,7 @@ class _AvaliacaoScreenState extends State<AvaliacaoScreen> {
   final TextEditingController _comentario = TextEditingController();
   int _estrelas = 0;
   bool _aEnviar = false;
-  Prestador _prestador = prestadorAtribuido;
+  Prestador? _prestador;
 
   @override
   void initState() {
@@ -44,7 +43,7 @@ class _AvaliacaoScreenState extends State<AvaliacaoScreen> {
         setState(() => _prestador = p.prestador!);
       }
     } on ApiException {
-      // fica o nome por omissão
+      // sem o nome, a pergunta fica genérica
     }
   }
 
@@ -119,7 +118,9 @@ class _AvaliacaoScreenState extends State<AvaliacaoScreen> {
                   children: [
                     Center(
                       child: Text(
-                        'Como foi o serviço de ${_prestador.nome}?',
+                        _prestador == null
+                            ? 'Como foi o serviço?'
+                            : 'Como foi o serviço de ${_prestador!.nome}?',
                         textAlign: TextAlign.center,
                         style: PFText.h3,
                       ),

@@ -6,6 +6,7 @@ const controller = require('../controllers/prestadores.controller');
 router.use(auth, role('tecnico'));
 
 router.get('/me/pedidos', controller.meusPedidos);
+router.get('/me/historico', controller.historico);
 router.patch('/me/disponibilidade', controller.disponibilidade);
 router.patch('/me/localizacao', controller.localizacao);
 

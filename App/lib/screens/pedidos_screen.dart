@@ -7,11 +7,10 @@ import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_estado_vazio.dart';
 import '../widgets/pf_feedback.dart';
-import '../widgets/pf_tabs.dart';
 import '../widgets/pf_top_bar.dart';
 import '../widgets/pedido_card.dart';
 
-/// Lista de pedidos em curso, em dois separadores: Ativos e Agendados.
+/// Lista de pedidos em curso (e, para o cliente, os concluídos por pagar).
 class PedidosScreen extends StatefulWidget {
   final bool prestador;
 
@@ -22,7 +21,6 @@ class PedidosScreen extends StatefulWidget {
 }
 
 class _PedidosScreenState extends State<PedidosScreen> {
-  int _separador = 0;
   List<Pedido> _pedidos = [];
   bool _aCarregar = true;
   String? _erro;
@@ -52,22 +50,12 @@ class _PedidosScreenState extends State<PedidosScreen> {
     }
   }
 
-  /// Pedido "agendado": urgência Normal ou Hoje e o prestador ainda não saiu.
-  bool _agendado(Pedido p) =>
-      p.urgencia != 'Agora' &&
-      (p.estado == EstadoPedido.procurar || p.estado == EstadoPedido.atribuido);
-
   /// Em curso, ou concluído mas ainda por pagar (cliente).
   bool _emCurso(Pedido p) =>
       p.ativo ||
       (!widget.prestador && p.porPagar);
 
-  List<Pedido> get _lista {
-    final emCurso = _pedidos.where(_emCurso);
-    return _separador == 0
-        ? emCurso.where((p) => !_agendado(p)).toList()
-        : emCurso.where(_agendado).toList();
-  }
+  List<Pedido> get _lista => _pedidos.where(_emCurso).toList();
 
   Future<void> _abrir(Pedido pedido) async {
     if (widget.prestador) {
@@ -88,26 +76,13 @@ class _PedidosScreenState extends State<PedidosScreen> {
   @override
   Widget build(BuildContext context) {
     final lista = _lista;
-    final bool ativos = _separador == 0;
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             const PFTopBar(titulo: 'Pedidos'),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                PFSpacing.margem,
-                PFSpacing.s,
-                PFSpacing.margem,
-                PFSpacing.l,
-              ),
-              child: PFTabs(
-                rotulos: const ['Ativos', 'Agendados'],
-                indice: _separador,
-                onChanged: (i) => setState(() => _separador = i),
-              ),
-            ),
+            const SizedBox(height: PFSpacing.s),
             Expanded(
               child: _aCarregar
                   ? const Center(child: CircularProgressIndicator())
@@ -121,10 +96,8 @@ class _PedidosScreenState extends State<PedidosScreen> {
                     )
                   : lista.isEmpty
                   ? PFEstadoVazio(
-                      icone: ativos ? PFIcons.lista : PFIcons.relogio,
-                      titulo: ativos
-                          ? 'Sem pedidos ativos'
-                          : 'Sem pedidos agendados',
+                      icone: PFIcons.lista,
+                      titulo: 'Sem pedidos ativos',
                       texto: widget.prestador
                           ? 'Quando aceitar um pedido, ele aparece aqui.'
                           : 'Quando precisar de ajuda, peça em poucos toques.',

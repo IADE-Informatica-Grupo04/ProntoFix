@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../config/gps_config.dart';
 import '../models/pedido.dart';
 import '../services/api_service.dart';
+import '../services/contactos.dart';
 import '../services/gps_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
@@ -205,6 +206,15 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
         break;
       default:
         break;
+    }
+  }
+
+  /// Abre a aplicação de telefone com o número do cliente.
+  Future<void> _ligar(String telefone) async {
+    final bool ok = await ligarPara(telefone);
+    if (!ok && mounted) {
+      PFFeedback.mostrar(context, PFTipoFeedback.erro,
+          'Não foi possível abrir o telefone. O número é $telefone.');
     }
   }
 
@@ -430,8 +440,13 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
             Text(s.morada, style: PFText.secundario),
           ],
           if (s.clienteTelefone != null) ...[
-            const SizedBox(height: 2),
-            Text('Tel.: ${s.clienteTelefone}', style: PFText.secundario),
+            const SizedBox(height: PFSpacing.s),
+            PFButton(
+              texto: 'Ligar a ${s.clienteNome.split(' ').first}',
+              icone: PFIcons.telefone,
+              variante: PFVariante.contorno,
+              onPressed: () => _ligar(s.clienteTelefone!),
+            ),
           ],
           if (s.temFoto) ...[
             const SizedBox(height: PFSpacing.m),
@@ -549,7 +564,7 @@ class _ContagemOfertaState extends State<_ContagemOferta> {
           const SizedBox(width: PFSpacing.xs),
           Text(
             _restantes > 0
-                ? '$tempo s para aceitar o pedido'
+                ? 'Aceite em $tempo ou o pedido passa a outro prestador'
                 : 'Tempo esgotado. O pedido vai passar a outro prestador.',
             style: PFText.legenda.copyWith(color: cor),
           ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
+import '../models/servico.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_button.dart';
@@ -12,6 +12,13 @@ class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   static const Color _vidro = Color(0x1FFFFFFF);
+
+  /// Serviços mostrados como decoração (a lista completa vem do servidor, depois do login).
+  static final List<Servico> _destaques = [
+    servicoDaCategoria('Canalização'),
+    servicoDaCategoria('Eletricidade'),
+    servicoDaCategoria('Serralharia'),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +81,7 @@ class SplashScreen extends StatelessWidget {
                           const SizedBox(height: PFSpacing.l),
                           Row(
                             children: [
-                              for (final servico in servicos)
+                              for (final servico in _destaques)
                                 Expanded(
                                   child: Column(
                                     children: [

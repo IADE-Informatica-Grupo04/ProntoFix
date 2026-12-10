@@ -2,10 +2,6 @@
 --  ProntoFix — populate.sql
 --  Grupo 04 · Dispositivos Móveis · IADE / Universidade Europeia
 -- ============================================================
---  Os IDs são previsíveis (as tabelas são esvaziadas no início),
---  por isso os parâmetros de queries.sql (@cliente_id = 1,
---  @tecnico_id = 1, @utilizador_id = 1, @categoria_id = 1) funcionam.
---
 --  Resumo dos dados:
 --    17 utilizadores : 5 clientes, 11 técnicos, 1 admin
 --    11 técnicos     : 6 cobrem Eletricidade/Canalização (casos de atribuição),
@@ -13,11 +9,9 @@
 --    23 pedidos      : 11 concluídos, 1 em curso, 1 a caminho, 1 atribuído,
 --                      1 no local, 4 criados (à espera), 2 cancelados
 --    11 avaliações   : 1 a 5 estrelas, todas em pedidos concluídos
---    14 notificações : lidas e por ler, para clientes, técnicos e admin
---
---  Todas as datas são relativas a NOW(), por isso as consultas
---  "de hoje" (Q16) e "tempo em espera" (Q06) fazem sentido
---  em qualquer altura (o pedido 7 fica sempre concluído "hoje").
+--    12 pagamentos   : todos os pedidos concluídos, menos o 7 (fica "por pagar")
+--    18 ofertas      : 1 por técnico atribuído (aceite, pendente ou expirada)
+--     3 fotos        : pedido 6 (2 fotos) e pedido 21 (1 foto)
 -- ============================================================
 
 USE prontofix;
@@ -29,12 +23,15 @@ SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 --     Comenta este bloco se NÃO quiseres apagar dados existentes.
 -- ─────────────────────────────────────────────
 SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE notificacao;
+TRUNCATE TABLE pedido_oferta;
+TRUNCATE TABLE pagamento;
 TRUNCATE TABLE avaliacao;
+TRUNCATE TABLE foto_pedido;
 TRUNCATE TABLE pedido;
 TRUNCATE TABLE tecnico;
 TRUNCATE TABLE cliente;
 TRUNCATE TABLE utilizador;
+TRUNCATE TABLE foto;
 TRUNCATE TABLE categoria_servico;
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -44,7 +41,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 --     IDs: 1 Eletricidade · 2 Canalização · 3 Pintura
 --          4 Carpintaria · 5 Limpeza · 6 Serralharia
 -- ─────────────────────────────────────────────
-INSERT INTO categoria_servico (nome, icone_url, preco_base) VALUES
+INSERT INTO categoria_servico (cts_nome, cts_icone_url, cts_preco_base) VALUES
     ('Eletricidade',  NULL, 50.00),
     ('Canalização',   NULL, 45.00),
     ('Pintura',       NULL, 55.00),
@@ -58,10 +55,10 @@ INSERT INTO categoria_servico (nome, icone_url, preco_base) VALUES
 --       1 João (cliente) · 2 Ana (cliente) · 3 Carlos · 4 Sergio · 5 António
 --       6 Admin · 7 Marta (cliente) · 8 Ricardo (cliente) · 9 Beatriz (cliente)
 --       10-17 técnicos novos
---     Só os clientes têm localização base; a dos técnicos está na tabela tecnico.
+--     Clientes: localização base. Técnicos: a posição atual é definida mais abaixo (UPDATE).
 -- ─────────────────────────────────────────────
 INSERT INTO utilizador
-(nome, email, password_hash, telefone, latitude, longitude, tipo)
+(uti_nome, uti_email, uti_password_hash, uti_telefone, uti_latitude, uti_longitude, uti_tipo)
 VALUES
 ('João Silva',        'joao@email.com',      '$2b$10$ok/exshmY2/XZ40oE5xI4e9sh/nbxgpxZoLJ3VUGmV27HjwcL4ddO', '912345678', 38.7223, -9.1393, 'cliente'),  -- 1
 ('Ana Costa',         'ana@email.com',       '$2b$10$ok/exshmY2/XZ40oE5xI4e9sh/nbxgpxZoLJ3VUGmV27HjwcL4ddO', '923456789', 41.1579, -8.6291, 'cliente'),  -- 2
@@ -85,7 +82,7 @@ VALUES
 --  3. CLIENTES   (cliente.id: 1 João · 2 Ana · 3 Marta · 4 Ricardo · 5 Beatriz)
 --     Beatriz nunca faz pedidos → testa Q17 (NOT EXISTS).
 -- ─────────────────────────────────────────────
-INSERT INTO cliente (utilizador_id, morada) VALUES
+INSERT INTO cliente (cli_uti_id, cli_morada) VALUES
 (1, 'Rua das Flores, Lisboa'),
 (2, 'Avenida Central, Porto'),
 (7, 'Avenida da República, Lisboa'),
@@ -95,8 +92,8 @@ INSERT INTO cliente (utilizador_id, morada) VALUES
 -- ─────────────────────────────────────────────
 --  4. TÉCNICOS
 --     A especialidade tem de ser igual ao nome da categoria (é assim que a API
---     atribui pedidos). Localização = posição atual do prestador.
---     avaliacao_media coincide com a média real das avaliações (ver secção 6),
+--     atribui pedidos). A posição atual do prestador está em utilizador (ver abaixo).
+--     tec_avaliacao_media coincide com a média real das avaliações (ver secção 6),
 --     para a verificação Q33 devolver 0 linhas.
 --
 --     id  nome      especialidade  cidade    disponível  casos de teste
@@ -113,19 +110,32 @@ INSERT INTO cliente (utilizador_id, morada) VALUES
 --     11  Paulo     Carpintaria    Porto     sim         nunca trabalhou (sem avaliação)
 -- ─────────────────────────────────────────────
 INSERT INTO tecnico
-(utilizador_id, especialidade, avaliacao_media, disponivel, foto_url, latitude, longitude, localizacao_em)
+(tec_uti_id, tec_especialidade, tec_avaliacao_media, tec_disponivel, tec_localizacao_em)
 VALUES
-( 3, 'Eletricidade', 4.50, 1, 'https://exemplo.prontofix.pt/fotos/carlos.jpg', 38.7300, -9.1400, NOW() - INTERVAL 2 MINUTE),
-( 4, 'Canalização',  5.00, 1, NULL,                                            41.1496, -8.6109, NOW() - INTERVAL 5 MINUTE),
-( 5, 'Canalização',  2.00, 1, NULL,                                            38.7580, -9.1530, NOW() - INTERVAL 1 MINUTE),
-(10, 'Eletricidade', 4.50, 1, 'https://exemplo.prontofix.pt/fotos/miguel.jpg', 38.7480, -9.1550, NOW() - INTERVAL 3 MINUTE),
-(11, 'Eletricidade', NULL, 1, NULL,                                            38.6979, -9.4215, NOW() - INTERVAL 8 MINUTE),
-(12, 'Eletricidade', NULL, 0, NULL,                                            38.7350, -9.1450, NOW() - INTERVAL 3 HOUR),
-(13, 'Eletricidade', NULL, 1, NULL,                                            NULL,    NULL,    NULL),
-(14, 'Pintura',      4.00, 1, NULL,                                            38.7100, -9.1300, NOW() - INTERVAL 4 MINUTE),
-(15, 'Limpeza',      4.50, 1, NULL,                                            41.1650, -8.6300, NOW() - INTERVAL 6 MINUTE),
-(16, 'Serralharia',  NULL, 1, NULL,                                            38.7800, -9.1100, NOW() - INTERVAL 2 MINUTE),
-(17, 'Carpintaria',  NULL, 1, NULL,                                            41.1400, -8.6000, NOW() - INTERVAL 10 MINUTE);
+( 3, 'Eletricidade', 4.50, 1, NOW() - INTERVAL 2 MINUTE),
+( 4, 'Canalização',  5.00, 1, NOW() - INTERVAL 5 MINUTE),
+( 5, 'Canalização',  2.00, 1, NOW() - INTERVAL 1 MINUTE),
+(10, 'Eletricidade', 4.50, 1, NOW() - INTERVAL 3 MINUTE),
+(11, 'Eletricidade', NULL, 1, NOW() - INTERVAL 8 MINUTE),
+(12, 'Eletricidade', NULL, 0, NOW() - INTERVAL 3 HOUR),
+(13, 'Eletricidade', NULL, 1, NULL),
+(14, 'Pintura',      4.00, 1, NOW() - INTERVAL 4 MINUTE),
+(15, 'Limpeza',      4.50, 1, NOW() - INTERVAL 6 MINUTE),
+(16, 'Serralharia',  NULL, 1, NOW() - INTERVAL 2 MINUTE),
+(17, 'Carpintaria',  NULL, 1, NOW() - INTERVAL 10 MINUTE);
+
+-- A posição atual de cada técnico vive em utilizador (uti_latitude / uti_longitude);
+-- tec_localizacao_em diz quando foi atualizada. Helena (13) não tem localização.
+UPDATE utilizador SET uti_latitude = 38.7300, uti_longitude = -9.1400 WHERE uti_id = 3;
+UPDATE utilizador SET uti_latitude = 41.1496, uti_longitude = -8.6109 WHERE uti_id = 4;
+UPDATE utilizador SET uti_latitude = 38.7580, uti_longitude = -9.1530 WHERE uti_id = 5;
+UPDATE utilizador SET uti_latitude = 38.7480, uti_longitude = -9.1550 WHERE uti_id = 10;
+UPDATE utilizador SET uti_latitude = 38.6979, uti_longitude = -9.4215 WHERE uti_id = 11;
+UPDATE utilizador SET uti_latitude = 38.7350, uti_longitude = -9.1450 WHERE uti_id = 12;
+UPDATE utilizador SET uti_latitude = 38.7100, uti_longitude = -9.1300 WHERE uti_id = 14;
+UPDATE utilizador SET uti_latitude = 41.1650, uti_longitude = -8.6300 WHERE uti_id = 15;
+UPDATE utilizador SET uti_latitude = 38.7800, uti_longitude = -9.1100 WHERE uti_id = 16;
+UPDATE utilizador SET uti_latitude = 41.1400, uti_longitude = -8.6000 WHERE uti_id = 17;
 
 -- ─────────────────────────────────────────────
 --  5. PEDIDOS
@@ -163,121 +173,121 @@ VALUES
 SET @p7_fim = LEAST(NOW(), GREATEST(NOW() - INTERVAL 3 HOUR, TIMESTAMP(CURDATE()) + INTERVAL 1 MINUTE));
 
 INSERT INTO pedido
-(cliente_id, tecnico_id, categoria_id, descricao, foto_url, morada, latitude, longitude,
- estado, preco_estimado, tempo_estimado_min, preco_final, codigo_qr, criado_em, concluido_em)
+(ped_cli_id, ped_tec_id, ped_cts_id, ped_descricao, ped_morada, ped_latitude, ped_longitude,
+ ped_estado, ped_preco_estimado, ped_tempo_estimado_min, ped_preco_final, ped_codigo_qr, ped_criado_em, ped_concluido_em)
 VALUES
 -- 1
-(1, 1, 1, 'Tomada da sala deixou de funcionar e precisa de reparação', NULL,
+(1, 1, 1, 'Tomada da sala deixou de funcionar e precisa de reparação',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'concluido', 45.00, 15, 50.00, 'a0000000-0000-4000-8000-000000000001',
     NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY + INTERVAL 60 MINUTE),
 -- 2
-(2, 2, 2, 'Fuga de água debaixo do lava-loiça', NULL,
+(2, 2, 2, 'Fuga de água debaixo do lava-loiça',
     'Avenida Central, Porto', 41.1579, -8.6291,
     'em_curso', 80.00, 20, NULL, 'a0000000-0000-4000-8000-000000000002',
     NOW() - INTERVAL 90 MINUTE, NULL),
 -- 3
-(1, NULL, 3, 'Pintura de uma parede do quarto', NULL,
+(1, NULL, 3, 'Pintura de uma parede do quarto',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'criado', 60.00, NULL, NULL, 'a0000000-0000-4000-8000-000000000003',
     NOW() - INTERVAL 10 MINUTE, NULL),
 -- 4
-(3, 1, 1, 'Quadro elétrico dispara sempre que se liga o forno', NULL,
+(3, 1, 1, 'Quadro elétrico dispara sempre que se liga o forno',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 60.00, 18, 85.00, 'a0000000-0000-4000-8000-000000000004',
     NOW() - INTERVAL 5 DAY, NOW() - INTERVAL 5 DAY + INTERVAL 90 MINUTE),
 -- 5
-(1, 4, 1, 'Instalação de dois pontos de luz na cozinha', NULL,
+(1, 4, 1, 'Instalação de dois pontos de luz na cozinha',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'concluido', 50.00, 12, 55.00, 'a0000000-0000-4000-8000-000000000005',
     NOW() - INTERVAL 9 DAY, NOW() - INTERVAL 9 DAY + INTERVAL 45 MINUTE),
 -- 6
-(3, 4, 1, 'Substituição da cablagem antiga do corredor', 'https://exemplo.prontofix.pt/fotos/pedido6.jpg',
+(3, 4, 1, 'Substituição da cablagem antiga do corredor',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 70.00, 15, 110.00, 'a0000000-0000-4000-8000-000000000006',
     NOW() - INTERVAL 12 DAY, NOW() - INTERVAL 12 DAY + INTERVAL 120 MINUTE),
 -- 7  (concluído hoje)
-(1, 1, 1, 'Interruptor da casa de banho a fazer faíscas', NULL,
+(1, 1, 1, 'Interruptor da casa de banho a fazer faíscas',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'concluido', 40.00, 10, 45.00, 'a0000000-0000-4000-8000-000000000007',
     @p7_fim - INTERVAL 60 MINUTE, @p7_fim),
 -- 8
-(2, 2, 2, 'Esquentador sem água quente', NULL,
+(2, 2, 2, 'Esquentador sem água quente',
     'Avenida Central, Porto', 41.1579, -8.6291,
     'concluido', 80.00, 20, 95.00, 'a0000000-0000-4000-8000-000000000008',
     NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY + INTERVAL 75 MINUTE),
 -- 9
-(4, 2, 2, 'Torneira da cozinha a pingar', NULL,
+(4, 2, 2, 'Torneira da cozinha a pingar',
     'Rua de Santa Catarina, Porto', 41.1469, -8.6051,
     'concluido', 50.00, 15, 60.00, 'a0000000-0000-4000-8000-000000000009',
     NOW() - INTERVAL 7 DAY, NOW() - INTERVAL 7 DAY + INTERVAL 50 MINUTE),
 -- 10
-(3, 3, 2, 'Desentupimento de sanita', NULL,
+(3, 3, 2, 'Desentupimento de sanita',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 70.00, 15, 65.00, 'a0000000-0000-4000-8000-000000000010',
     NOW() - INTERVAL 4 DAY, NOW() - INTERVAL 4 DAY + INTERVAL 80 MINUTE),
 -- 11
-(3, 3, 2, 'Substituição do sifão do lavatório', NULL,
+(3, 3, 2, 'Substituição do sifão do lavatório',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 55.00, 15, 55.00, 'a0000000-0000-4000-8000-000000000011',
     NOW() - INTERVAL 11 DAY, NOW() - INTERVAL 11 DAY + INTERVAL 40 MINUTE),
 -- 12
-(3, 8, 3, 'Pintura da sala e do corredor', NULL,
+(3, 8, 3, 'Pintura da sala e do corredor',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 120.00, 25, 140.00, 'a0000000-0000-4000-8000-000000000012',
     NOW() - INTERVAL 6 DAY, NOW() - INTERVAL 6 DAY + INTERVAL 300 MINUTE),
 -- 13
-(2, 9, 5, 'Limpeza geral de apartamento T2', NULL,
+(2, 9, 5, 'Limpeza geral de apartamento T2',
     'Avenida Central, Porto', 41.1579, -8.6291,
     'concluido', 35.00, 20, 35.00, 'a0000000-0000-4000-8000-000000000013',
     NOW() - INTERVAL 8 DAY, NOW() - INTERVAL 8 DAY + INTERVAL 180 MINUTE),
 -- 14
-(2, 9, 5, 'Limpeza pós-obra da cozinha', NULL,
+(2, 9, 5, 'Limpeza pós-obra da cozinha',
     'Avenida Central, Porto', 41.1579, -8.6291,
     'concluido', 40.00, 20, 38.00, 'a0000000-0000-4000-8000-000000000014',
     NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY + INTERVAL 150 MINUTE),
 -- 15
-(3, 10, 6, 'Substituição da fechadura da porta de entrada', NULL,
+(3, 10, 6, 'Substituição da fechadura da porta de entrada',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'concluido', 90.00, 25, 100.00, 'a0000000-0000-4000-8000-000000000015',
     NOW() - INTERVAL 10 DAY, NOW() - INTERVAL 10 DAY + INTERVAL 70 MINUTE),
 -- 16
-(1, 1, 1, 'Candeeiro da sala sem luz, suspeita de curto-circuito', NULL,
+(1, 1, 1, 'Candeeiro da sala sem luz, suspeita de curto-circuito',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'a_caminho', 55.00, 12, NULL, 'a0000000-0000-4000-8000-000000000016',
     NOW() - INTERVAL 25 MINUTE, NULL),
 -- 17
-(3, 8, 3, 'Pintar o teto da casa de banho (humidade)', NULL,
+(3, 8, 3, 'Pintar o teto da casa de banho (humidade)',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'atribuido', 65.00, 22, NULL, 'a0000000-0000-4000-8000-000000000017',
     NOW() - INTERVAL 15 MINUTE, NULL),
 -- 18
-(1, 10, 6, 'Porta da varanda encravada, precisa de ajuste', NULL,
+(1, 10, 6, 'Porta da varanda encravada, precisa de ajuste',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'no_local', 70.00, 18, NULL, 'a0000000-0000-4000-8000-000000000018',
     NOW() - INTERVAL 70 MINUTE, NULL),
 -- 19
-(3, NULL, 1, 'Tomadas da sala sem corrente', NULL,
+(3, NULL, 1, 'Tomadas da sala sem corrente',
     'Avenida da República, Lisboa', 38.7369, -9.1427,
     'criado', 55.00, NULL, NULL, 'a0000000-0000-4000-8000-000000000019',
     NOW() - INTERVAL 4 MINUTE, NULL),
 -- 20
-(2, NULL, 5, 'Limpeza de escritório', NULL,
+(2, NULL, 5, 'Limpeza de escritório',
     'Avenida Central, Porto', 41.1579, -8.6291,
     'criado', 35.00, NULL, NULL, 'a0000000-0000-4000-8000-000000000020',
     NOW() - INTERVAL 35 MINUTE, NULL),
 -- 21
-(4, NULL, 2, 'Cano partido na casa de banho', 'https://exemplo.prontofix.pt/fotos/pedido21.jpg',
+(4, NULL, 2, 'Cano partido na casa de banho',
     'Rua de Santa Catarina, Porto', 41.1469, -8.6051,
     'criado', 60.00, NULL, NULL, 'a0000000-0000-4000-8000-000000000021',
     NOW() - INTERVAL 2 HOUR, NULL),
 -- 22
-(1, NULL, 4, 'Montagem de roupeiro embutido', NULL,
+(1, NULL, 4, 'Montagem de roupeiro embutido',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'cancelado', 70.00, NULL, NULL, 'a0000000-0000-4000-8000-000000000022',
     NOW() - INTERVAL 6 DAY, NULL),
 -- 23
-(1, 4, 1, 'Instalação de ventoinha no teto', NULL,
+(1, 4, 1, 'Instalação de ventoinha no teto',
     'Rua das Flores, Lisboa', 38.7223, -9.1393,
     'cancelado', 50.00, 14, NULL, 'a0000000-0000-4000-8000-000000000023',
     NOW() - INTERVAL 3 DAY, NULL);
@@ -285,13 +295,13 @@ VALUES
 -- ─────────────────────────────────────────────
 --  6. AVALIAÇÕES  (só em pedidos concluídos; no máximo 1 por pedido)
 --     Distribuição: 5★ ×5 · 4★ ×4 · 3★ ×1 · 1★ ×1
---     Média por técnico (bate com tecnico.avaliacao_media):
+--     Média por técnico (bate com tecnico.tec_avaliacao_media):
 --       Carlos 4.50 (2) · Sergio 5.00 (2) · António 2.00 (2) · Miguel 4.50 (2)
 --       Fábio 4.00 (1)  · Sofia 4.50 (2)
 --     Pedidos concluídos SEM avaliação: 7 e 15
 -- ─────────────────────────────────────────────
 INSERT INTO avaliacao
-(pedido_id, cliente_id, tecnico_id, estrelas, comentario, criado_em)
+(ava_ped_id, ava_cli_id, ava_tec_id, ava_estrelas, ava_comentario, ava_criado_em)
 VALUES
 ( 1, 1, 1, 5, 'Excelente serviço, técnico muito profissional e resolveu o problema rapidamente.', NOW() - INTERVAL 2 DAY + INTERVAL 2 HOUR),
 ( 4, 3, 1, 4, 'Bom trabalho, apenas demorou um pouco mais do que o previsto.',                    NOW() - INTERVAL 5 DAY + INTERVAL 3 HOUR),
@@ -306,29 +316,48 @@ VALUES
 (14, 2, 9, 4, 'Muito bom, ainda ficaram alguns vestígios de pó.',                                NOW() - INTERVAL 1 DAY + INTERVAL 3 HOUR);
 
 -- ─────────────────────────────────────────────
---  7. NOTIFICAÇÕES
---     Utilizador 1 (João) tem 3 por ler → Q07 devolve 3 linhas e o Q40 marca-as como lidas.
+--  7. FOTOS DOS PEDIDOS  (foto + foto_pedido)
+--     fot_url = nome do ficheiro em backend/uploads/pedidos/ (o servidor só serve
+--     ficheiros com nome UUID). fot_uti_id = quem a enviou.
+--     Pedido 6 tem 2 fotos (da Marta), pedido 21 tem 1 (do Ricardo).
 -- ─────────────────────────────────────────────
-INSERT INTO notificacao
-(utilizador_id, titulo, mensagem, lida, enviada_em)
-VALUES
--- João (utilizador 1)
-(1,  'Pedido concluído',      'O teu serviço de eletricidade foi concluído com sucesso.',               0, NOW() - INTERVAL 3 HOUR),
-(1,  'Técnico a caminho',     'O Carlos Mendes está a caminho da tua morada.',                          0, NOW() - INTERVAL 20 MINUTE),
-(1,  'Avalia o teu serviço',  'Como correu o serviço de eletricidade? Deixa a tua avaliação.',          0, NOW() - INTERVAL 2 HOUR),
-(1,  'Pedido cancelado',      'O teu pedido de instalação de ventoinha foi cancelado.',                 1, NOW() - INTERVAL 3 DAY),
--- Ana (utilizador 2)
-(2,  'Pedido em progresso',   'O técnico já iniciou o serviço solicitado.',                             1, NOW() - INTERVAL 80 MINUTE),
-(2,  'Pedido recebido',       'Estamos a procurar um prestador para o teu pedido de limpeza.',          0, NOW() - INTERVAL 35 MINUTE),
--- Marta (utilizador 7)
-(7,  'Técnico atribuído',     'O Fábio Dias foi atribuído ao teu pedido de pintura.',                   0, NOW() - INTERVAL 14 MINUTE),
--- Ricardo (utilizador 8)
-(8,  'Pedido recebido',       'Estamos a procurar um prestador para o teu pedido de canalização.',      1, NOW() - INTERVAL 2 HOUR),
--- Técnicos
-(3,  'Novo serviço',          'Foi atribuído um novo pedido de eletricidade.',                          0, NOW() - INTERVAL 25 MINUTE),
-(4,  'Serviço em curso',      'Tens um serviço de canalização em curso no Porto.',                      1, NOW() - INTERVAL 90 MINUTE),
-(14, 'Novo serviço',          'Foi atribuído um novo pedido de pintura.',                               0, NOW() - INTERVAL 15 MINUTE),
-(16, 'Chegada confirmada',    'A tua chegada ao local do pedido 18 foi confirmada.',                    1, NOW() - INTERVAL 60 MINUTE),
-(10, 'Pedido cancelado',      'O cliente cancelou o pedido de instalação de ventoinha.',                1, NOW() - INTERVAL 3 DAY),
--- Admin
-(6,  'Pedidos em espera',     'Existem 4 pedidos à espera de prestador.',                               0, NOW() - INTERVAL 5 MINUTE);
+INSERT INTO foto (fot_url, fot_uti_id, fot_criado_em) VALUES
+('5e0f6a3c-1b2d-4c8e-9a41-0d7c2b9e6f01.jpg', 7, NOW() - INTERVAL 12 DAY),   -- 1  Marta
+('5e0f6a3c-1b2d-4c8e-9a41-0d7c2b9e6f02.jpg', 7, NOW() - INTERVAL 12 DAY),   -- 2  Marta
+('5e0f6a3c-1b2d-4c8e-9a41-0d7c2b9e6f03.jpg', 8, NOW() - INTERVAL 2 HOUR);   -- 3  Ricardo
+
+INSERT INTO foto_pedido (fop_fot_id, fop_ped_id) VALUES
+(1, 6),
+(2, 6),
+(3, 21);
+
+-- ─────────────────────────────────────────────
+--  8. PAGAMENTOS  (1 por pedido; pag_valor = preço final; método: MBWay | Cartao | Monetario)
+--     Todos os concluídos estão pagos, exceto o pedido 7 (concluído hoje, "por pagar").
+-- ─────────────────────────────────────────────
+INSERT INTO pagamento (pag_ped_id, pag_valor, pag_metodo, pag_pagamento_em)
+SELECT ped_id,
+       ped_preco_final,
+       ELT(1 + MOD(ped_id, 3), 'MBWay', 'Cartao', 'Monetario'),
+       ped_concluido_em + INTERVAL 10 MINUTE
+  FROM pedido
+ WHERE ped_estado = 'concluido' AND ped_id <> 7;
+
+-- ─────────────────────────────────────────────
+--  9. OFERTAS A TÉCNICOS  (histórico de quem recebeu cada pedido)
+--     aceite   → pedidos em curso ou concluídos
+--     pendente → pedido 17 (Fábio ainda pode aceitar, prazo daqui a 10 min)
+--     expirada → pedido 23 (cancelado depois de atribuído)
+-- ─────────────────────────────────────────────
+INSERT INTO pedido_oferta (peo_ped_id, peo_tec_id, peo_estado, peo_criada_em, peo_expira_em, peo_respondida_em)
+SELECT ped_id, ped_tec_id, 'aceite', ped_criado_em, ped_criado_em + INTERVAL 60 SECOND, ped_criado_em + INTERVAL 30 SECOND
+  FROM pedido
+ WHERE ped_tec_id IS NOT NULL AND ped_estado IN ('a_caminho', 'no_local', 'em_curso', 'concluido');
+
+INSERT INTO pedido_oferta (peo_ped_id, peo_tec_id, peo_estado, peo_criada_em, peo_expira_em, peo_respondida_em)
+SELECT ped_id, ped_tec_id, 'pendente', NOW(), NOW() + INTERVAL 10 MINUTE, NULL
+  FROM pedido WHERE ped_id = 17;
+
+INSERT INTO pedido_oferta (peo_ped_id, peo_tec_id, peo_estado, peo_criada_em, peo_expira_em, peo_respondida_em)
+SELECT ped_id, ped_tec_id, 'expirada', ped_criado_em, ped_criado_em + INTERVAL 60 SECOND, ped_criado_em + INTERVAL 60 SECOND
+  FROM pedido WHERE ped_id = 23;

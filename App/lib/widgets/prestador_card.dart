@@ -5,8 +5,8 @@ import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import 'pf_card.dart';
 
-/// Cartão de confiança do prestador (RF25): selo "Verificado", avaliação,
-/// número de serviços e chegada, sempre visíveis antes de qualquer decisão.
+/// Cartão do prestador (RF25): avaliação, número de serviços e chegada,
+/// sempre visíveis antes de qualquer decisão.
 class PrestadorCard extends StatelessWidget {
   final Prestador prestador;
   final Widget? rodape;
@@ -37,27 +37,6 @@ class PrestadorCard extends StatelessWidget {
                   children: [
                     Text(prestador.nome, style: PFText.h4),
                     Text(prestador.profissao, style: PFText.secundario),
-                    if (prestador.verificado) ...[
-                      const SizedBox(height: 2),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            PFIcons.verificado,
-                            size: 16,
-                            color: PFColors.successText,
-                          ),
-                          const SizedBox(width: PFSpacing.xs),
-                          Text(
-                            'Verificado',
-                            style: PFText.secundario.copyWith(
-                              color: PFColors.successText,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),

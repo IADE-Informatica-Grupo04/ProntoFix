@@ -189,7 +189,7 @@ class _LocalizacaoOrcamentoScreenState
           children: [
             PFTopBar(
               titulo: 'Onde e quanto',
-              subtitulo: '${dados.categoria} · ${dados.urgencia}',
+              subtitulo: dados.categoria,
               passo: 2,
               onVoltar: () => Navigator.of(context).maybePop(),
             ),

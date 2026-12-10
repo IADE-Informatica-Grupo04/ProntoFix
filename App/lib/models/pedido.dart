@@ -59,7 +59,7 @@ EstadoPedido estadoDoServidor(String? estado) {
 }
 
 /// Pedido de reparação.
-/// Os 7 primeiros campos são os do protótipo; os restantes vêm do servidor
+/// Os 7 primeiros campos servem para mostrar o pedido em listas; os restantes vêm do servidor
 /// (objeto Pedido da documentação da API, em snake_case).
 class Pedido {
   final int id;
@@ -77,7 +77,6 @@ class Pedido {
   final String estadoApi;
   final int? categoriaId;
   final String descricao;
-  final String urgencia;
   final String morada;
   final double? latitude;
   final double? longitude;
@@ -103,6 +102,14 @@ class Pedido {
   /// Segundos que o prestador ainda tem para aceitar (só no estado atribuido).
   final int? ofertaSegundos;
 
+  /// Para o detalhe do pedido: datas, pagamento e comentário da avaliação.
+  final DateTime? criadoEm;
+  final DateTime? concluidoEm;
+  final String? pagamentoMetodo;
+  final double? pagamentoValor;
+  final DateTime? pagamentoEm;
+  final String? avaliacaoComentario;
+
   const Pedido({
     required this.id,
     required this.titulo,
@@ -114,7 +121,6 @@ class Pedido {
     this.estadoApi = '',
     this.categoriaId,
     this.descricao = '',
-    this.urgencia = 'Agora',
     this.morada = '',
     this.latitude,
     this.longitude,
@@ -131,6 +137,12 @@ class Pedido {
     this.prestadorLatitude,
     this.prestadorLongitude,
     this.ofertaSegundos,
+    this.criadoEm,
+    this.concluidoEm,
+    this.pagamentoMetodo,
+    this.pagamentoValor,
+    this.pagamentoEm,
+    this.avaliacaoComentario,
   });
 
   bool get temFoto => fotos.isNotEmpty;
@@ -214,6 +226,12 @@ class Pedido {
       prestadorLatitude: _numero(json['prestador_latitude']),
       prestadorLongitude: _numero(json['prestador_longitude']),
       ofertaSegundos: (json['oferta_segundos'] as num?)?.toInt(),
+      criadoEm: _data(json['criado_em']),
+      concluidoEm: _data(json['concluido_em']),
+      pagamentoMetodo: json['pagamento_metodo'] as String?,
+      pagamentoValor: _numero(json['pagamento_valor']),
+      pagamentoEm: _data(json['pagamento_em']),
+      avaliacaoComentario: json['avaliacao_comentario'] as String?,
     );
   }
 }
@@ -227,6 +245,12 @@ String profissaoDe(String categoria) {
       return 'Eletricista';
     case 'Serralharia':
       return 'Serralheiro';
+    case 'Pintura':
+      return 'Pintor';
+    case 'Carpintaria':
+      return 'Carpinteiro';
+    case 'Limpeza':
+      return 'Profissional de limpeza';
     default:
       return categoria.isEmpty ? 'Prestador' : categoria;
   }
@@ -245,6 +269,9 @@ double? _numero(dynamic valor) {
   if (valor is num) return valor.toDouble();
   return double.tryParse(valor.toString());
 }
+
+DateTime? _data(dynamic valor) =>
+    valor == null ? null : DateTime.tryParse(valor.toString());
 
 /// 42 -> "42,00 €"
 String euros(double valor) =>

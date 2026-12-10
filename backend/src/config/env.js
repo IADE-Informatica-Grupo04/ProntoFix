@@ -16,6 +16,7 @@ module.exports = {
   ofertaSegundos: Number(process.env.OFERTA_TIMEOUT_S) || 60,        // tempo para o técnico aceitar
   procuraMaxMin: Number(process.env.PROCURA_MAX_MIN ?? 15),          // 0 = procurar sem limite
   atribuicaoIntervaloS: Number(process.env.ATRIBUICAO_INTERVALO_S) || 5,
+  maxFotosPedido: Number(process.env.MAX_FOTOS_PEDIDO) || 5,   // fotos por pedido
   uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '..', '..', 'uploads'),
   db: {
     host: process.env.DB_HOST,

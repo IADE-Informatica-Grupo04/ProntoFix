@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../models/pagamento.dart';
 import '../models/pedido.dart';
+import '../models/servico.dart';
 import 'sessao_storage.dart';
 
 /// Endereço do servidor.
@@ -38,6 +40,9 @@ class Utilizador {
   final bool prestador;
   final String? especialidade;
 
+  /// Morada habitual (só clientes). Vem de GET /perfil.
+  final String? morada;
+
   const Utilizador({
     required this.id,
     required this.nome,
@@ -45,6 +50,7 @@ class Utilizador {
     required this.prestador,
     this.telefone,
     this.especialidade,
+    this.morada,
   });
 
   String get primeiroNome => nome.trim().split(' ').first;
@@ -56,7 +62,19 @@ class Utilizador {
         telefone: json['telefone'] as String?,
         prestador: json['tipo'] == 'tecnico' || json['tipo'] == 'prestador',
         especialidade: json['especialidade'] as String?,
+        morada: json['morada'] as String?,
       );
+
+  /// Para guardar a sessão (mesmo formato que a API devolve).
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nome': nome,
+        'email': email,
+        'telefone': telefone,
+        'tipo': prestador ? 'tecnico' : 'cliente',
+        'especialidade': especialidade,
+        'morada': morada,
+      };
 }
 
 /// Estimativa devolvida por POST /pedidos/estimativa (ecrã CL5).
@@ -96,7 +114,8 @@ class Api {
   static void terminarSessao() {
     token = null;
     utilizador = null;
-    _categorias = null;
+    _servicos = null;
+    _categoriaIds = null;
     unawaited(SessaoStorage.apagar()); // esquece a sessão guardada
   }
 
@@ -257,17 +276,29 @@ class Api {
 
   // -------------------------------------------------------- categorias
 
-  static Map<String, int>? _categorias;
+  static List<Servico>? _servicos;
+  static Map<String, int>? _categoriaIds;
 
-  /// GET /categorias — devolve o id da categoria com este nome.
+  static Future<void> _carregarCategorias() async {
+    if (_servicos != null) return;
+    final List lista = await _get('/categorias') as List;
+    _categoriaIds = {
+      for (final c in lista) c['nome'] as String: (c['id'] as num).toInt(),
+    };
+    _servicos = [for (final c in lista) servicoDaCategoria(c['nome'] as String)];
+  }
+
+  /// GET /categorias — as categorias de serviço que existem no servidor
+  /// (não precisa de sessão: também serve para o registo do prestador).
+  static Future<List<Servico>> categorias() async {
+    await _carregarCategorias();
+    return _servicos!;
+  }
+
+  /// Id da categoria com este nome.
   static Future<int> idDaCategoria(String nome) async {
-    if (_categorias == null) {
-      final List lista = await _get('/categorias') as List;
-      _categorias = {
-        for (final c in lista) c['nome'] as String: (c['id'] as num).toInt(),
-      };
-    }
-    final int? id = _categorias![nome];
+    await _carregarCategorias();
+    final int? id = _categoriaIds![nome];
     if (id == null) throw ApiException('Categoria desconhecida: $nome');
     return id;
   }
@@ -335,6 +366,15 @@ class Api {
   static Future<List<Pedido>> meusPedidos() async => _lerLista(
       await _get(_vistaPrestador ? '/prestadores/me/pedidos' : '/pedidos'));
 
+  /// Pedidos já terminados (concluídos ou cancelados): GET /pedidos para o
+  /// cliente, GET /prestadores/me/historico para o prestador.
+  static Future<List<Pedido>> historico() async {
+    if (_vistaPrestador) {
+      return _lerLista(await _get('/prestadores/me/historico'));
+    }
+    return (await meusPedidos()).where((p) => !p.ativo).toList();
+  }
+
   /// GET /pedidos/:id
   static Future<Pedido> pedido(int id) async =>
       _lerPedido(await _get('/pedidos/$id'));
@@ -396,5 +436,54 @@ class Api {
       'latitude': latitude,
       'longitude': longitude,
     });
+  }
+
+  // ------------------------------------------------------------ conta
+
+  static Utilizador _guardarPerfil(dynamic json) {
+    final Utilizador u = Utilizador.fromJson(json as Map<String, dynamic>);
+    utilizador = u;
+    if (token != null) unawaited(SessaoStorage.guardar(token!, u.toJson()));
+    return u;
+  }
+
+  /// GET /perfil — dados da conta (inclui telefone e morada).
+  static Future<Utilizador> perfil() async => _guardarPerfil(await _get('/perfil'));
+
+  /// PATCH /perfil — [morada] só se aplica a clientes (null = não mexer).
+  static Future<Utilizador> atualizarPerfil({
+    required String nome,
+    String telefone = '',
+    String? morada,
+  }) async =>
+      _guardarPerfil(await _patch('/perfil', {
+        'nome': nome,
+        'telefone': telefone,
+        if (morada != null) 'morada': morada,
+      }));
+
+  /// POST /perfil/palavra-passe
+  static Future<void> alterarPalavraPasse(String atual, String nova) async {
+    await _post('/perfil/palavra-passe', {'atual': atual, 'nova': nova});
+  }
+
+  /// GET /pagamentos — o que o cliente pagou ou o que o prestador recebeu.
+  static Future<ResumoPagamentos> pagamentos() async {
+    final json = await _get('/pagamentos') as Map<String, dynamic>;
+    return ResumoPagamentos(
+      total: (json['total'] as num).toDouble(),
+      itens: [
+        for (final p in json['pagamentos'] as List)
+          Pagamento(
+            id: (p['id'] as num).toInt(),
+            pedidoId: (p['pedido_id'] as num).toInt(),
+            valor: (p['valor'] as num).toDouble(),
+            metodo: (p['metodo'] ?? '') as String,
+            pagoEm: DateTime.tryParse('${p['pago_em'] ?? ''}'),
+            categoria: (p['categoria'] ?? '') as String,
+            contraparte: ((_vistaPrestador ? p['cliente_nome'] : p['prestador_nome']) ?? '') as String,
+          ),
+      ],
+    );
   }
 }

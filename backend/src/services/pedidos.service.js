@@ -8,13 +8,21 @@ const fotos = require('./fotos.service');
 const ofertaModel = require('../models/oferta.model');
 const { maxFotosPedido } = require('../config/env');
 
-// O prestador vê o codigo_qr; o cliente nunca
+// O prestador vê o codigo_qr; o cliente nunca.
+// Os telefones só são partilhados enquanto o prestador está a caminho ou no local.
+const ESTADOS_CONTACTO = ['a_caminho', 'no_local', 'em_curso'];
+// A app fala em "MB Way / Cartão / Dinheiro"; o ENUM da base de dados é MBWay | Cartao | Monetario
+const ROTULO_METODO = { MBWay: 'MB Way', Cartao: 'Cartão', Monetario: 'Dinheiro' };
+
 const vista = (p, user) => {
   // As fotos vão como rotas autenticadas (GET /pedidos/:id/fotos/:fotoId), nunca como ficheiros
   const { foto_ids = [], ...dados } = p;
   const base = {
     ...dados,
     pago: Boolean(p.pago),
+    pagamento_metodo: ROTULO_METODO[p.pagamento_metodo] || null,
+    cliente_telefone: ESTADOS_CONTACTO.includes(p.estado) ? p.cliente_telefone || null : null,
+    prestador_telefone: ESTADOS_CONTACTO.includes(p.estado) ? p.prestador_telefone || null : null,
     fotos: foto_ids.map((f) => `/pedidos/${p.id}/fotos/${f}`),
   };
   if (user.role === 'tecnico') return base;
@@ -72,7 +80,7 @@ exports.criar = async (user, d) => {
   const id = await pedidoModel.criar({
     cliente_id: user.perfilId, categoria_id, descricao, morada, latitude, longitude,
     ...est, codigo_qr: crypto.randomUUID(),
-  }, refs);
+  }, refs, user.id);
   await atribuicao.atribuir(id, categoria_id, latitude, longitude);
   return recarregar(user, id);
 };
@@ -149,8 +157,8 @@ exports.atualizarEstado = async (user, id, { estado, preco_final }) => {
 
 // A app manda "MB Way", "Cartão" ou "Dinheiro"; a base de dados conhece MBWay | Cartão | Monetário
 const METODOS_PAGAMENTO = {
-  mbway: 'MBWay', cartao: 'Cartão', 'cartão': 'Cartão', dinheiro: 'Monetário',
-  monetario: 'Monetário', 'monetário': 'Monetário',
+  mbway: 'MBWay', cartao: 'Cartao', 'cartão': 'Cartao', dinheiro: 'Monetario',
+  monetario: 'Monetario', 'monetário': 'Monetario',
 };
 
 exports.pagar = async (user, id, { metodo }) => {
@@ -158,13 +166,27 @@ exports.pagar = async (user, id, { metodo }) => {
   if (p.estado !== 'concluido') throw new AppError('Só se paga um pedido concluído', 409);
   const m = METODOS_PAGAMENTO[String(metodo || '').toLowerCase().replace(/\s+/g, '')];
   if (!m) throw new AppError('Método de pagamento inválido (MB Way, Cartão ou Dinheiro)', 400);
+  const valor = Number(p.preco_final ?? p.preco_estimado);   // o valor vem do servidor, nunca da app
+  if (!Number.isFinite(valor)) throw new AppError('Este pedido ainda não tem valor', 409);
   try {
-    await pedidoModel.pagar(id, m);
+    await pedidoModel.pagar(id, m, valor);
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') throw new AppError('Este pedido já foi pago', 409);
     throw err;
   }
   return recarregar(user, id);
+};
+
+// Histórico do prestador: serviços já terminados (concluídos ou cancelados)
+exports.historicoDoPrestador = async (user) =>
+  (await pedidoModel.listarHistoricoDoPrestador(user.perfilId)).map((p) => vista(p, user));
+
+// Pagamentos feitos (cliente) ou recebidos (prestador), com o total
+exports.pagamentos = async (user) => {
+  const linhas = await pedidoModel.listarPagamentos(user.role === 'cliente' ? 'cliente' : 'tecnico', user.perfilId);
+  const pagamentos = linhas.map((l) => ({ ...l, valor: Number(l.valor), metodo: ROTULO_METODO[l.metodo] || l.metodo }));
+  const total = Math.round(pagamentos.reduce((soma, l) => soma + l.valor, 0) * 100) / 100;
+  return { total, pagamentos };
 };
 
 exports.avaliar = async (user, id, { estrelas, comentario }) => {

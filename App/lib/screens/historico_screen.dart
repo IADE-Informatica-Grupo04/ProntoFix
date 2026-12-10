@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../app_routes.dart';
 import '../models/pedido.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_estado_vazio.dart';
-import '../widgets/pf_feedback.dart';
 import '../widgets/pf_skeleton.dart';
 import '../widgets/pf_text_field.dart';
 import '../widgets/pf_top_bar.dart';
 import '../widgets/pedido_card.dart';
 
-/// Histórico com carregamento simulado (skeleton), pesquisa e estado vazio.
+/// Histórico: pedidos terminados (concluídos ou cancelados), com pesquisa.
 class HistoricoScreen extends StatefulWidget {
   final bool prestador;
 
@@ -41,14 +41,13 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
     super.dispose();
   }
 
-  /// GET /pedidos (a API só dá histórico ao cliente; ao prestador
-  /// devolve apenas os pedidos ativos).
+  /// GET /pedidos (cliente) ou GET /prestadores/me/historico (prestador).
   Future<void> _carregar() async {
     try {
-      final lista = await Api.meusPedidos();
+      final lista = await Api.historico();
       if (!mounted) return;
       setState(() {
-        _historico = lista.where((p) => !p.ativo).toList();
+        _historico = lista;
         _erro = null;
         _carregado = true;
       });
@@ -91,7 +90,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
               ),
               child: PFTextField(
                 etiqueta: 'Pesquisar',
-                dica: 'Serviço ou prestador',
+                dica: widget.prestador ? 'Serviço ou cliente' : 'Serviço ou prestador',
                 controlador: _pesquisa,
                 iconePrefixo: PFIcons.pesquisa,
                 onChanged: (_) => setState(() {}),
@@ -121,7 +120,7 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                               : 'Sem resultados',
                           texto: _historico.isEmpty
                               ? (widget.prestador
-                                  ? 'Os serviços terminados ainda não vêm do servidor (a API só lista os pedidos ativos do prestador).'
+                                  ? 'Os serviços que concluir aparecem aqui.'
                                   : 'Os pedidos terminados aparecem aqui.')
                               : 'Tente outro nome de serviço ou de prestador.',
                         )
@@ -138,10 +137,9 @@ class _HistoricoScreenState extends State<HistoricoScreen> {
                                 const EdgeInsets.only(bottom: PFSpacing.m),
                             child: PedidoCard(
                               pedido: lista[i],
-                              onTap: () => PFFeedback.mostrar(
-                                context,
-                                PFTipoFeedback.info,
-                                'O detalhe do pedido fica para a versão final.',
+                              onTap: () => Navigator.of(context).pushNamed(
+                                AppRoutes.detalhe,
+                                arguments: lista[i].id,
                               ),
                             ),
                           ),

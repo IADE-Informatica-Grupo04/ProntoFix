@@ -1,4 +1,4 @@
-/// Profissional que atende os pedidos (dados de exemplo no protótipo).
+/// Profissional que atende o pedido (dados vindos do servidor).
 class Prestador {
   final String nome;
   final String profissao;
@@ -6,7 +6,6 @@ class Prestador {
   final int numAvaliacoes;
   final int servicos;
   final int etaMinutos;
-  final bool verificado;
   final int? id;
   final String? telefone;
 
@@ -17,7 +16,6 @@ class Prestador {
     required this.numAvaliacoes,
     required this.servicos,
     required this.etaMinutos,
-    this.verificado = true,
     this.id,
     this.telefone,
   });

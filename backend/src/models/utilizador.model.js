@@ -50,3 +50,46 @@ exports.criar = async ({ nome, email, passwordHash, telefone, tipo, especialidad
     conn.release();
   }
 };
+
+// ---- Perfil (dados da conta) ----
+
+// Dados editáveis + morada (clientes) / especialidade (técnicos)
+exports.perfil = async (utilizadorId) => {
+  const [rows] = await db.execute(
+    `SELECT u.uti_id AS id, u.uti_nome AS nome, u.uti_email AS email,
+            u.uti_telefone AS telefone, u.uti_tipo AS tipo,
+            c.cli_morada AS morada, t.tec_especialidade AS especialidade
+       FROM utilizador u
+       LEFT JOIN cliente c ON c.cli_uti_id = u.uti_id
+       LEFT JOIN tecnico t ON t.tec_uti_id = u.uti_id
+      WHERE u.uti_id = ?`,
+    [utilizadorId]
+  );
+  return rows[0] || null;
+};
+
+// morada === undefined → não mexe (só os clientes têm morada)
+exports.atualizarPerfil = async (utilizadorId, { nome, telefone, morada }) => {
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('UPDATE utilizador SET uti_nome = ?, uti_telefone = ? WHERE uti_id = ?',
+      [nome, telefone, utilizadorId]);
+    if (morada !== undefined)
+      await conn.execute('UPDATE cliente SET cli_morada = ? WHERE cli_uti_id = ?', [morada, utilizadorId]);
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
+
+exports.hashDaPalavraPasse = async (utilizadorId) => {
+  const [rows] = await db.execute('SELECT uti_password_hash AS hash FROM utilizador WHERE uti_id = ?', [utilizadorId]);
+  return rows[0]?.hash || null;
+};
+
+exports.definirPalavraPasse = (utilizadorId, hash) =>
+  db.execute('UPDATE utilizador SET uti_password_hash = ? WHERE uti_id = ?', [hash, utilizadorId]);

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../data/mock_data.dart';
 import '../models/pedido.dart';
+import '../models/servico.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import 'pf_card.dart';
@@ -53,10 +53,7 @@ class PedidoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final servico = servicos.firstWhere(
-      (s) => s.nome == pedido.categoria,
-      orElse: () => servicos.first,
-    );
+    final servico = servicoDaCategoria(pedido.categoria);
 
     return PFCard(
       onTap: onTap,

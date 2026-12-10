@@ -30,13 +30,16 @@ exports.registar = async ({ nome, email, password, telefone, tipo, especialidade
     throw new AppError('A palavra-passe deve ter pelo menos 6 caracteres', 400);
   if (tipoBD === 'tecnico' && !especialidade)
     throw new AppError('Os técnicos têm de indicar a especialidade', 400);
+  const tel = String(telefone ?? '').trim();
+  if (tel && !/^\+?[0-9 ]{6,19}$/.test(tel))
+    throw new AppError('Telefone inválido', 400);
 
   const passwordHash = await bcrypt.hash(password, 10);
   try {
     const { id, perfilId } = await utilizadorModel.criar({
       nome: nome.trim(),
       email: email.trim().toLowerCase(),
-      passwordHash, telefone, tipo: tipoBD, especialidade,
+      passwordHash, telefone: tel || null, tipo: tipoBD, especialidade,
     });
     const u = { id, nome, email, tipo: tipoBD, perfilId };
     return { token: gerarToken(u), utilizador: { id, nome, email, tipo: tipoBD } };

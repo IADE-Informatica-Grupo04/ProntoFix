@@ -11,7 +11,7 @@ import '../widgets/pf_logo.dart';
 import '../widgets/pf_text_field.dart';
 import '../widgets/pf_top_bar.dart';
 
-/// Login simulado. O perfil escolhido decide o ecrã inicial (cliente/prestador).
+/// Login. O perfil escolhido decide o ecrã inicial (cliente/prestador).
 /// Validação em linha, botão desativado até haver dados (RU07 e RU08).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -156,44 +156,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       erro: _erroPasse,
                       onChanged: (_) => setState(() {}),
                     ),
-                  ),
-                  const SizedBox(height: PFSpacing.s),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(PFSpacing.alvo, PFSpacing.alvo),
-                      ),
-                      onPressed: () => PFFeedback.mostrar(
-                        context,
-                        PFTipoFeedback.info,
-                        'Enviámos um email para repor a palavra-passe (simulado).',
-                      ),
-                      child: Text(
-                        'Esqueceu-se da palavra-passe?',
-                        style: PFText.secundario.copyWith(
-                          color: PFColors.primaryPressed,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: PFSpacing.s),
-                  Row(
-                    children: [
-                      const Icon(
-                        PFIcons.verificado,
-                        size: 20,
-                        color: PFColors.successText,
-                      ),
-                      const SizedBox(width: PFSpacing.s),
-                      Expanded(
-                        child: Text(
-                          'Sessão segura · dados fictícios · RGPD',
-                          style: PFText.secundario,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),

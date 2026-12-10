@@ -12,7 +12,6 @@ class FotoLocal {
 class DadosPedido {
   final String categoria;
   final String descricao;
-  final String urgencia;
 
   /// Fotos opcionais. Só são enviadas ao servidor no passo 2, quando o
   /// cliente confirma o pedido.
@@ -21,7 +20,6 @@ class DadosPedido {
   const DadosPedido({
     required this.categoria,
     required this.descricao,
-    required this.urgencia,
     this.fotos = const [],
   });
 }

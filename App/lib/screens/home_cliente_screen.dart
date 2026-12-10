@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
 import '../models/pedido.dart';
+import '../models/servico.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_card.dart';
-import '../widgets/pf_feedback.dart';
 import '../widgets/pf_titulo_seccao.dart';
 import '../widgets/pf_top_bar.dart';
 import '../widgets/pedido_card.dart';
@@ -24,6 +23,7 @@ class HomeClienteScreen extends StatefulWidget {
 
 class _HomeClienteScreenState extends State<HomeClienteScreen> {
   List<Pedido> _ativos = [];
+  List<Servico> _servicos = [];
   bool _aCarregar = true;
   String? _erro;
 
@@ -33,12 +33,14 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     _carregar();
   }
 
-  /// GET /pedidos — fica só com os pedidos em curso.
+  /// GET /pedidos (só os em curso) e GET /categorias (serviços disponíveis).
   Future<void> _carregar() async {
     try {
       final pedidos = await Api.meusPedidos();
+      final servicos = await Api.categorias();
       if (!mounted) return;
       setState(() {
+        _servicos = servicos;
         _ativos = pedidos.where((p) => p.ativo || p.porPagar).toList();
         _erro = null;
         _aCarregar = false;
@@ -58,14 +60,6 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
     if (mounted) _carregar();
   }
 
-  /// A API não tem notificações: mostra o estado do pedido mais recente.
-  void _notificacoes() {
-    final String texto = _ativos.isEmpty
-        ? 'Sem notificações novas.'
-        : '${_ativos.first.categoria}: ${_ativos.first.estado.rotulo}.';
-    PFFeedback.mostrar(context, PFTipoFeedback.info, texto);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -75,11 +69,6 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
             PFTopBar(
               titulo: 'Olá, ${Api.utilizador?.primeiroNome ?? ''}',
               subtitulo: 'O que precisa de reparar?',
-              trailing: PFBotaoIcone(
-                icone: PFIcons.sino,
-                rotulo: 'Notificações',
-                onTap: _notificacoes,
-              ),
             ),
             Expanded(
               child: RefreshIndicator(
@@ -112,7 +101,7 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
                               ),
                               const SizedBox(height: PFSpacing.xs),
                               Text(
-                                'Prestadores verificados chegam em cerca de 18 min.',
+                                'Procuramos o prestador livre mais próximo de si.',
                                 style: PFText.secundario.copyWith(
                                   color: PFColors.surface,
                                 ),
@@ -129,7 +118,7 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
-                            PFIcons.verificado,
+                            PFIcons.localizacao,
                             size: 24,
                             color: PFColors.surface,
                           ),
@@ -138,24 +127,37 @@ class _HomeClienteScreenState extends State<HomeClienteScreen> {
                     ),
                   ),
                   const PFTituloSeccao('Escolha o serviço'),
-                  Row(
-                    children: [
-                      for (int i = 0; i < servicos.length; i++) ...[
-                        if (i > 0) const SizedBox(width: PFSpacing.m),
-                        Expanded(
-                          child: _ServicoTile(
-                            nome: servicos[i].nome,
-                            icone: servicos[i].icone,
-                            fundo: servicos[i].corFundo,
-                            onTap: () => _abrir(
-                              AppRoutes.novoPedido,
-                              argumentos: servicos[i].nome,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  if (_servicos.isNotEmpty)
+                    LayoutBuilder(
+                      builder: (context, caixa) {
+                        final double largura =
+                            (caixa.maxWidth - 2 * PFSpacing.m) / 3;
+                        return Wrap(
+                          spacing: PFSpacing.m,
+                          runSpacing: PFSpacing.m,
+                          children: [
+                            for (final s in _servicos)
+                              SizedBox(
+                                width: largura,
+                                child: _ServicoTile(
+                                  nome: s.nome,
+                                  icone: s.icone,
+                                  fundo: s.corFundo,
+                                  onTap: () => _abrir(
+                                    AppRoutes.novoPedido,
+                                    argumentos: s.nome,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    )
+                  else if (!_aCarregar)
+                    Text(
+                      'Não foi possível carregar os serviços. Puxe para atualizar.',
+                      style: PFText.secundario,
+                    ),
                   const PFTituloSeccao('Pedido ativo'),
                   if (_aCarregar)
                     const Center(child: CircularProgressIndicator())

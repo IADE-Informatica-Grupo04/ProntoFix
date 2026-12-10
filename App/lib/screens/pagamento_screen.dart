@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
 import '../models/pedido.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -12,7 +11,8 @@ import '../widgets/pf_chip.dart';
 import '../widgets/pf_feedback.dart';
 import '../widgets/pf_top_bar.dart';
 
-/// Passo 3 de 3: pagamento (simulado). A avaliação é um ecrã separado (RF31).
+/// Passo 3 de 3: pagamento. O servidor regista o valor e o método (POST
+/// /pedidos/:id/pagamento). A avaliação é um ecrã separado (RF31).
 class PagamentoScreen extends StatefulWidget {
   /// Id do pedido no servidor.
   final int? pedidoId;
@@ -32,7 +32,7 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
   Pedido? _pedido;
 
   String get _total =>
-      _pedido?.total != null ? euros(_pedido!.total!) : totalServico;
+      _pedido?.total != null ? euros(_pedido!.total!) : '—';
 
   @override
   void initState() {
@@ -56,7 +56,7 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
       context,
       icone: PFIcons.cartao,
       titulo: 'Confirmar pagamento?',
-      texto: 'Vai pagar $_total com $_metodo.',
+      texto: 'Confirma que paga $_total ao prestador com $_metodo?',
       textoSeguro: 'Voltar',
       textoAcao: 'Pagar',
     );
@@ -135,7 +135,7 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
                     ),
                   ),
                   const SizedBox(height: PFSpacing.xl),
-                  Text('Método de pagamento', style: PFText.corpoForte),
+                  Text('Como paga', style: PFText.corpoForte),
                   const SizedBox(height: PFSpacing.s),
                   Wrap(
                     spacing: PFSpacing.s,
@@ -156,14 +156,14 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(
-                        PFIcons.verificado,
+                        PFIcons.info,
                         size: 20,
-                        color: PFColors.successText,
+                        color: PFColors.primaryPressed,
                       ),
                       const SizedBox(width: PFSpacing.s),
                       Expanded(
                         child: Text(
-                          'Pagamento simulado. Não é cobrado nenhum valor real.',
+                          'Pague diretamente ao prestador. A app regista o valor e o método no pedido.',
                           style: PFText.secundario,
                         ),
                       ),

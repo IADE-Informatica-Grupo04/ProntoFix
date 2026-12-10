@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../app_routes.dart';
-import '../data/mock_data.dart';
 import '../models/pedido.dart';
 import '../models/prestador.dart';
 import '../services/api_service.dart';
+import '../services/contactos.dart';
 import '../services/seguimento_prestador.dart';
 import 'ler_qr_screen.dart';
 import '../theme/app_theme.dart';
@@ -50,11 +50,13 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
 
   EstadoPedido get _estado => _pedido?.estado ?? EstadoPedido.procurar;
 
-  /// Prestador vindo do servidor (ou o de exemplo, enquanto não há).
-  Prestador get _prestador => _pedido?.prestador ?? prestadorAtribuido;
+  /// Prestador atribuído (null enquanto o servidor ainda não encontrou nenhum).
+  Prestador? get _prestador => _pedido?.prestador;
+
+  String get _primeiroNome => _prestador?.primeiroNome ?? 'O prestador';
 
   String get _total =>
-      _pedido?.total != null ? euros(_pedido!.total!) : totalServico;
+      _pedido?.total != null ? euros(_pedido!.total!) : '—';
 
   @override
   void initState() {
@@ -170,6 +172,15 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
     }
   }
 
+  /// Abre a aplicação de telefone com o número do prestador.
+  Future<void> _ligar(String telefone) async {
+    final bool ok = await ligarPara(telefone);
+    if (!ok && mounted) {
+      PFFeedback.mostrar(context, PFTipoFeedback.erro,
+          'Não foi possível abrir o telefone. O número é $telefone.');
+    }
+  }
+
   void _pagarOuAvaliar() {
     final Pedido? p = _pedido;
     if (p == null) return;
@@ -184,11 +195,11 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
       case EstadoPedido.procurar:
         return 'A procurar o prestador mais próximo…';
       case EstadoPedido.atribuido:
-        return '${_prestador.primeiroNome} vai atender o pedido';
+        return '$_primeiroNome vai atender o pedido';
       case EstadoPedido.aCaminho:
-        return '${_prestador.primeiroNome} chega em ${(_pedido?.tempoEstimadoMin ?? _prestador.etaMinutos)} min';
+        return '$_primeiroNome chega em ${_pedido?.tempoEstimadoMin ?? _prestador?.etaMinutos ?? 15} min';
       case EstadoPedido.noLocal:
-        return '${_prestador.primeiroNome} está à sua porta';
+        return '$_primeiroNome está à sua porta';
       case EstadoPedido.concluido:
         return 'Serviço concluído';
       case EstadoPedido.cancelado:
@@ -206,17 +217,25 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
           onPressed: null,
         );
       case EstadoPedido.atribuido:
+        // O prestador tem um tempo limitado para aceitar; só depois há telefone.
+        return PFButton(
+          texto: 'À espera que $_primeiroNome aceite…',
+          carregando: true,
+          onPressed: null,
+        );
       case EstadoPedido.aCaminho:
       case EstadoPedido.noLocal:
-        return PFButton(
-          texto: 'Falar com ${_prestador.primeiroNome}',
-          icone: PFIcons.chat,
-          variante: PFVariante.secundario,
-          onPressed: () => Navigator.of(context).pushNamed(
-            AppRoutes.chat,
-            arguments: _prestador.nome,
-          ),
-        );
+        {
+          final String? telefone = _prestador?.telefone;
+          return PFButton(
+            texto: telefone == null
+                ? 'Telefone do prestador indisponível'
+                : 'Ligar a $_primeiroNome',
+            icone: PFIcons.telefone,
+            variante: PFVariante.secundario,
+            onPressed: telefone == null ? null : () => _ligar(telefone),
+          );
+        }
       case EstadoPedido.concluido:
         if (_pedido?.estrelas != null) {
           return PFButton(texto: 'Voltar ao início', onPressed: _irParaInicio);
@@ -291,40 +310,8 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
                     if (!procura) ...[
                       EstadoStepper(atual: _estado),
                       const SizedBox(height: PFSpacing.l),
-                      PrestadorCard(
-                        prestador: _prestador,
-                        rodape: Row(
-                          children: [
-                            Expanded(
-                              child: PFButton(
-                                texto: 'Ligar',
-                                icone: PFIcons.telefone,
-                                variante: PFVariante.contorno,
-                                onPressed: () => PFFeedback.mostrar(
-                                  context,
-                                  PFTipoFeedback.info,
-                                  _prestador.telefone == null
-                                      ? 'A ligar a ${_prestador.nome} (simulado).'
-                                      : 'Ligar a ${_prestador.nome}: ${_prestador.telefone}',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: PFSpacing.m),
-                            Expanded(
-                              child: PFButton(
-                                texto: 'Mensagem',
-                                icone: PFIcons.chat,
-                                variante: PFVariante.contorno,
-                                onPressed: () =>
-                                    Navigator.of(context).pushNamed(
-                                  AppRoutes.chat,
-                                  arguments: _prestador.nome,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      if (_prestador != null)
+                        PrestadorCard(prestador: _prestador!),
                     ] else
                       const PFCard(
                         child: Column(

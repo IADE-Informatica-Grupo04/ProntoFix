@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
+import '../models/servico.dart';
 import '../services/api_service.dart';
+import '../services/contactos.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 import '../widgets/pf_button.dart';
+import '../widgets/pf_chip.dart';
 import '../widgets/pf_controlos.dart';
 import '../widgets/pf_feedback.dart';
 import '../widgets/pf_text_field.dart';
@@ -26,12 +29,34 @@ class _RegistoScreenState extends State<RegistoScreen> {
   String _perfil = 'Cliente';
 
   /// Especialidade do prestador: tem de ser igual ao nome da categoria
-  /// para o servidor lhe atribuir pedidos.
-  String _especialidade = 'Canalização';
+  /// para o servidor lhe atribuir pedidos. A lista vem de GET /categorias.
+  String _especialidade = '';
+  List<Servico> _especialidades = [];
   bool _termos = false;
   bool _emailTocado = false;
   bool _tentou = false;
   bool _aCriar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarEspecialidades();
+  }
+
+  Future<void> _carregarEspecialidades() async {
+    try {
+      final lista = await Api.categorias();
+      if (!mounted) return;
+      setState(() {
+        _especialidades = lista;
+        if (_especialidade.isEmpty && lista.isNotEmpty) {
+          _especialidade = lista.first.nome;
+        }
+      });
+    } on ApiException {
+      // sem ligação: o prestador vê a mensagem em vez da lista
+    }
+  }
 
   @override
   void dispose() {
@@ -56,15 +81,20 @@ class _RegistoScreenState extends State<RegistoScreen> {
     return 'A palavra-passe tem pelo menos 6 caracteres.';
   }
 
+  String? get _erroTelefone => _tentou && !telefoneValido(_telemovel.text)
+      ? 'Use só números, espaços e um + inicial.'
+      : null;
+
   bool get _preenchido =>
       _nome.text.trim().isNotEmpty &&
       _email.text.trim().isNotEmpty &&
       _palavraPasse.text.isNotEmpty &&
+      (_perfil != 'Prestador' || _especialidade.isNotEmpty) &&
       _termos;
 
   Future<void> _criarConta() async {
     setState(() => _tentou = true);
-    if (!_emailValido || !_passeValida) {
+    if (!_emailValido || !_passeValida || !telefoneValido(_telemovel.text)) {
       PFFeedback.mostrar(
         context,
         PFTipoFeedback.erro,
@@ -131,11 +161,26 @@ class _RegistoScreenState extends State<RegistoScreen> {
                     const SizedBox(height: PFSpacing.l),
                     Text('Especialidade', style: PFText.secundario),
                     const SizedBox(height: PFSpacing.s),
-                    PFSegmentado(
-                      opcoes: const ['Canalização', 'Eletricidade', 'Serralharia'],
-                      selecionado: _especialidade,
-                      onChanged: (v) => setState(() => _especialidade = v),
-                    ),
+                    if (_especialidades.isEmpty)
+                      Text(
+                        'Não foi possível carregar as especialidades. Volte atrás e tente de novo.',
+                        style: PFText.secundario,
+                      )
+                    else
+                      Wrap(
+                        spacing: PFSpacing.s,
+                        runSpacing: PFSpacing.s,
+                        children: [
+                          for (final s in _especialidades)
+                            PFChip(
+                              texto: s.nome,
+                              icone: s.icone,
+                              selecionado: _especialidade == s.nome,
+                              onTap: () =>
+                                  setState(() => _especialidade = s.nome),
+                            ),
+                        ],
+                      ),
                   ],
                   const SizedBox(height: PFSpacing.xl),
                   PFTextField(
@@ -167,6 +212,7 @@ class _RegistoScreenState extends State<RegistoScreen> {
                     dica: '9xx xxx xxx',
                     opcional: true,
                     controlador: _telemovel,
+                    erro: _erroTelefone,
                     iconePrefixo: PFIcons.telemovel,
                     teclado: TextInputType.phone,
                     ajuda: 'Só para o prestador o contactar durante o serviço.',

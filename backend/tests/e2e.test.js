@@ -34,9 +34,9 @@ async function carregarFoto(token) {
   const r = await fetch(`${base}/pedidos/foto`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: f });
   return (await r.json()).ref;
 }
-async function registar(nome, tipo, especialidade) {
+async function registar(nome, tipo, especialidade, telefone) {
   const r = await api('POST', '/auth/register', {
-    body: { nome, email: `${nome.toLowerCase()}@t.pt`, password: '123456', tipo, especialidade } });
+    body: { nome, email: `${nome.toLowerCase()}@t.pt`, password: '123456', tipo, especialidade, telefone } });
   assert.equal(r.status, 201, JSON.stringify(r.json));
   return r.json.token;
 }
@@ -49,9 +49,9 @@ test.before(async () => {
   server = await new Promise((ok) => { const s = app.listen(0, () => ok(s)); });
   base = `http://127.0.0.1:${server.address().port}`;
 
-  ana = await registar('Ana', 'Cliente');
+  ana = await registar('Ana', 'Cliente', undefined, '912345678');
   bia = await registar('Bia', 'Cliente');
-  rui = await registar('Rui', 'Prestador', 'Canalização');
+  rui = await registar('Rui', 'Prestador', 'Canalização', '965111222');
   await api('PATCH', '/prestadores/me/localizacao', { token: rui, body: { latitude: 38.73, longitude: -9.14 } });
   await api('PATCH', '/prestadores/me/disponibilidade', { token: rui, body: { disponivel: true } });
   categoriaId = (await api('GET', '/categorias', { token: ana })).json[0].id;
@@ -90,6 +90,8 @@ test('pedido com 2 fotos é atribuído ao técnico e fica visível só para os d
   assert.equal(p.pago, false);
   assert.equal(p.estrelas, null);
   assert.equal(p.codigo_qr, undefined);                       // o cliente nunca vê o QR
+  assert.equal(p.prestador_telefone, null);                   // telefones só depois de o prestador sair
+  assert.equal(p.cliente_telefone, null);
   assert.equal(p.fotos.length, 2);
   assert.ok(p.oferta_segundos > 0);
 
@@ -105,8 +107,8 @@ test('pedido com 2 fotos é atribuído ao técnico e fica visível só para os d
     assert.equal((await fetch(`${base}${f}`, { headers: { Authorization: `Bearer ${bia}` } })).status, 403);
   }
   assert.equal((await api('GET', `/pedidos/${pedidoId}`, { token: bia })).status, 403);
-  const [[n]] = await db.query('SELECT (SELECT COUNT(*) FROM foto) AS fotos, (SELECT COUNT(*) FROM foto_pedido) AS ligacoes');
-  assert.deepEqual({ ...n }, { fotos: 2, ligacoes: 2 });
+  const [[n]] = await db.query('SELECT (SELECT COUNT(*) FROM foto) AS fotos, (SELECT COUNT(*) FROM foto_pedido) AS ligacoes, (SELECT COUNT(*) FROM foto WHERE fot_uti_id = (SELECT uti_id FROM utilizador WHERE uti_email = \'ana@t.pt\')) AS da_ana');
+  assert.deepEqual({ ...n }, { fotos: 2, ligacoes: 2, da_ana: 2 });   // cada foto fica a pertencer a quem a enviou
 });
 
 test('fotos inválidas são rejeitadas e um pedido sem fotos funciona', async () => {
@@ -123,6 +125,10 @@ test('fotos inválidas são rejeitadas e um pedido sem fotos funciona', async ()
 
 test('aceitar → chegada com QR → em curso → concluído', async () => {
   assert.equal((await api('POST', `/pedidos/${pedidoId}/aceitar`, { token: rui })).json.estado, 'a_caminho');
+  // agora o prestador está a caminho: cada um vê o telefone do outro
+  const aCaminho = (await api('GET', `/pedidos/${pedidoId}`, { token: ana })).json;
+  assert.equal(aCaminho.prestador_telefone, '965111222');
+  assert.equal((await api('GET', `/pedidos/${pedidoId}`, { token: rui })).json.cliente_telefone, '912345678');
   assert.equal((await api('POST', `/pedidos/${pedidoId}/chegada`, { token: ana, body: { codigo: 'errado' } })).status, 400);
   assert.equal((await api('POST', `/pedidos/${pedidoId}/chegada`, { token: ana, body: { codigo: qr } })).json.estado, 'no_local');
   assert.equal((await api('PATCH', `/pedidos/${pedidoId}/estado`, { token: rui, body: { estado: 'em_curso' } })).json.estado, 'em_curso');
@@ -140,11 +146,11 @@ test('pagamento fica guardado na base de dados e não se repete', async () => {
   assert.equal(r.status, 201, JSON.stringify(r.json));
   assert.equal(r.json.pago, true);
   assert.equal((await api('POST', `/pedidos/${pedidoId}/pagamento`, { token: ana, body: { metodo: 'MB Way' } })).status, 409);
-  const [[pg]] = await db.query('SELECT pag_metodo AS metodo FROM pagamento WHERE pag_ped_id = ?', [pedidoId]);
-  assert.equal(pg.metodo, 'Monetário');
-  // "MB Way" e "Cartão" da app mapeiam para os valores do ENUM
-  const [[col]] = await db.query("SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_NAME = 'pagamento' AND COLUMN_NAME = 'pag_metodo' AND TABLE_SCHEMA = DATABASE()");
-  assert.match(col.t, /MBWay.*Cartão.*Monetário/);
+  const [[pg]] = await db.query('SELECT pag_metodo AS metodo, pag_valor AS valor FROM pagamento WHERE pag_ped_id = ?', [pedidoId]);
+  assert.equal(pg.metodo, 'Monetario');       // "Dinheiro" da app → ENUM da base
+  assert.equal(Number(pg.valor), 55);         // o valor é o preço final, calculado no servidor
+  assert.equal(r.json.pagamento_metodo, 'Dinheiro');
+  assert.equal(Number(r.json.pagamento_valor), 55);
   // a lista do cliente já mostra pago (o que faz o pedido deixar de aparecer como "por pagar")
   const lista = await api('GET', '/pedidos', { token: ana });
   assert.equal(lista.json.find((p) => p.id === pedidoId).pago, true);
@@ -153,6 +159,7 @@ test('pagamento fica guardado na base de dados e não se repete', async () => {
 test('avaliação atualiza estrelas, média e contadores do técnico', async () => {
   assert.equal((await api('POST', `/pedidos/${pedidoId}/avaliacao`, { token: ana, body: { estrelas: 7 } })).status, 400);
   assert.equal((await api('POST', `/pedidos/${pedidoId}/avaliacao`, { token: ana, body: { estrelas: 4, comentario: 'Bom trabalho' } })).status, 201);
+  assert.equal((await api('GET', `/pedidos/${pedidoId}`, { token: ana })).json.avaliacao_comentario, 'Bom trabalho');
   assert.equal((await api('POST', `/pedidos/${pedidoId}/avaliacao`, { token: ana, body: { estrelas: 5 } })).status, 409);
   const p = (await api('GET', `/pedidos/${pedidoId}`, { token: ana })).json;
   assert.equal(p.estrelas, 4);
@@ -169,4 +176,81 @@ test('quando o técnico fica livre, o pedido da Bia é-lhe atribuído', async ()
   const lista = await api('GET', '/pedidos', { token: bia });
   assert.equal(lista.json[0].estado, 'atribuido');
   assert.equal(lista.json[0].prestador_nome, 'Rui');
+});
+
+test('pagamentos: o cliente vê o que pagou e o prestador o que recebeu', async () => {
+  const cli = (await api('GET', '/pagamentos', { token: ana })).json;
+  assert.equal(cli.total, 55);
+  assert.equal(cli.pagamentos.length, 1);
+  assert.deepEqual(
+    { pedido_id: cli.pagamentos[0].pedido_id, valor: cli.pagamentos[0].valor, metodo: cli.pagamentos[0].metodo, categoria: cli.pagamentos[0].categoria },
+    { pedido_id: pedidoId, valor: 55, metodo: 'Dinheiro', categoria: 'Canalização' });
+  const prest = (await api('GET', '/pagamentos', { token: rui })).json;
+  assert.equal(prest.total, 55);
+  assert.equal(prest.pagamentos[0].cliente_nome, 'Ana');
+  assert.deepEqual((await api('GET', '/pagamentos', { token: bia })).json, { total: 0, pagamentos: [] });
+  assert.equal((await api('GET', '/pagamentos')).status, 401);
+});
+
+test('histórico do prestador mostra os serviços terminados', async () => {
+  const h = (await api('GET', '/prestadores/me/historico', { token: rui })).json;
+  assert.equal(h.length, 1);
+  assert.equal(h[0].id, pedidoId);
+  assert.equal(h[0].estado, 'concluido');
+  assert.equal(h[0].prestador_telefone, null);       // já terminou: telefones deixam de ser partilhados
+  assert.equal((await api('GET', '/prestadores/me/historico', { token: ana })).status, 403);
+  // a lista de ativos já não o inclui
+  assert.equal((await api('GET', '/prestadores/me/pedidos', { token: rui })).json.every((p) => p.id !== pedidoId), true);
+});
+
+test('perfil: ver, editar (morada só para clientes) e validar', async () => {
+  const antes = (await api('GET', '/perfil', { token: ana })).json;
+  assert.deepEqual({ nome: antes.nome, telefone: antes.telefone, morada: antes.morada, tipo: antes.tipo },
+    { nome: 'Ana', telefone: '912345678', morada: null, tipo: 'cliente' });
+
+  const r = await api('PATCH', '/perfil', { token: ana, body: { nome: ' Ana Costa ', telefone: '+351 923 456 789', morada: 'Rua das Flores 24, Lisboa' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual({ nome: r.json.nome, telefone: r.json.telefone, morada: r.json.morada },
+    { nome: 'Ana Costa', telefone: '+351 923 456 789', morada: 'Rua das Flores 24, Lisboa' });
+
+  assert.equal((await api('PATCH', '/perfil', { token: ana, body: { nome: '', telefone: '' } })).status, 400);
+  assert.equal((await api('PATCH', '/perfil', { token: ana, body: { nome: 'Ana', telefone: 'abc' } })).status, 400);
+  // telefone vazio apaga o telefone; sem "morada" no corpo não mexe na morada
+  const limpo = (await api('PATCH', '/perfil', { token: ana, body: { nome: 'Ana Costa', telefone: '' } })).json;
+  assert.equal(limpo.telefone, null);
+  assert.equal(limpo.morada, 'Rua das Flores 24, Lisboa');
+  // o prestador não tem morada: é ignorada
+  const t = (await api('PATCH', '/perfil', { token: rui, body: { nome: 'Rui', telefone: '965111222', morada: 'x' } })).json;
+  assert.equal(t.morada, null);
+  assert.equal(t.especialidade, 'Canalização');
+  assert.equal((await api('GET', '/perfil')).status, 401);
+});
+
+test('alterar palavra-passe: valida a atual e passa a valer a nova', async () => {
+  const pp = (corpo) => api('POST', '/perfil/palavra-passe', { token: bia, body: corpo });
+  assert.equal((await pp({ atual: 'errada', nova: 'novapass1' })).status, 400);   // nunca 401: a app trata 401 como sessão expirada
+  assert.equal((await pp({ atual: '123456', nova: '123' })).status, 400);
+  assert.equal((await pp({ atual: '123456', nova: '123456' })).status, 400);
+  assert.equal((await pp({ atual: '123456', nova: 'novapass1' })).status, 200);
+  assert.equal((await api('POST', '/auth/login', { body: { email: 'bia@t.pt', password: '123456', tipo: 'Cliente' } })).status, 401);
+  assert.equal((await api('POST', '/auth/login', { body: { email: 'bia@t.pt', password: 'novapass1', tipo: 'Cliente' } })).status, 200);
+});
+
+test('a localização do técnico fica guardada em utilizador', async () => {
+  const [[u]] = await db.query("SELECT uti_latitude AS lat, uti_longitude AS lng FROM utilizador WHERE uti_email = 'rui@t.pt'");
+  assert.deepEqual({ lat: Number(u.lat), lng: Number(u.lng) }, { lat: 38.73, lng: -9.14 });
+  const [[t]] = await db.query('SELECT tec_localizacao_em AS quando FROM tecnico');
+  assert.ok(t.quando);
+});
+
+test('registo valida o telefone e as categorias são públicas (o registo do prestador precisa delas)', async () => {
+  const base = { nome: 'Zé', email: 'ze@t.pt', password: '123456', tipo: 'Cliente' };
+  assert.equal((await api('POST', '/auth/register', { body: { ...base, telefone: 'abc123' } })).status, 400);
+  assert.equal((await api('POST', '/auth/register', { body: { ...base, telefone: '12' } })).status, 400);
+  assert.equal((await api('POST', '/auth/register', { body: { ...base, telefone: '   ' } })).status, 201);   // vazio = sem telefone
+  const [[u]] = await db.query("SELECT uti_telefone AS t FROM utilizador WHERE uti_email = 'ze@t.pt'");
+  assert.equal(u.t, null);
+  const cats = await api('GET', '/categorias');                  // sem token
+  assert.equal(cats.status, 200);
+  assert.ok(cats.json.length >= 1 && cats.json[0].nome);
 });

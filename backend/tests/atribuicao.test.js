@@ -23,10 +23,13 @@ let cliente, categoria; const tecnicos = {};
 async function sql(q, p = []) { return (await db.execute(q, p))[0]; }
 
 async function criarTecnico(nome, deltaLat) {
-  const u = await sql("INSERT INTO utilizador (uti_nome, uti_email, uti_password_hash, uti_tipo) VALUES (?, ?, 'x', 'tecnico')", [nome, `tec${nome}@t.pt`]);
+  // a posição do técnico é a do seu utilizador (uti_latitude / uti_longitude)
+  const u = await sql(
+    "INSERT INTO utilizador (uti_nome, uti_email, uti_password_hash, uti_tipo, uti_latitude, uti_longitude) VALUES (?, ?, 'x', 'tecnico', ?, ?)",
+    [nome, `tec${nome}@t.pt`, LAT + deltaLat, LNG]);
   const t = await sql(
-    'INSERT INTO tecnico (tec_uti_id, tec_especialidade, tec_disponivel, tec_latitude, tec_longitude) VALUES (?, ?, 1, ?, ?)',
-    [u.insertId, 'Canalização', LAT + deltaLat, LNG]);
+    'INSERT INTO tecnico (tec_uti_id, tec_especialidade, tec_disponivel) VALUES (?, ?, 1)',
+    [u.insertId, 'Canalização']);
   return t.insertId;
 }
 async function novoPedido() {
