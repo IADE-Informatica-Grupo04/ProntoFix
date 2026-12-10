@@ -31,10 +31,11 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
   final TextEditingController _descricao = TextEditingController();
   late String _categoria = widget.categoriaInicial ?? servicos.first.nome;
   String _urgencia = 'Agora';
-  Uint8List? _fotoBytes;
-  String? _fotoNome;
+  final List<FotoLocal> _fotos = <FotoLocal>[];
 
-  /// Limite do servidor (5 MB). O image_picker já reduz e comprime a foto.
+  /// Limites do servidor: 5 fotos por pedido, 5 MB cada (o image_picker já
+  /// reduz e comprime).
+  static const int _maxFotos = 5;
   static const int _tamanhoMaxFoto = 5 * 1024 * 1024;
 
   @override
@@ -50,13 +51,17 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
         categoria: _categoria,
         descricao: _descricao.text.trim(),
         urgencia: _urgencia,
-        fotoBytes: _fotoBytes,
-        fotoNome: _fotoNome,
+        fotos: List<FotoLocal>.of(_fotos),
       ),
     );
   }
 
   Future<void> _escolherFoto() async {
+    if (_fotos.length >= _maxFotos) {
+      PFFeedback.mostrar(context, PFTipoFeedback.info,
+          'Pode juntar no máximo $_maxFotos fotos.');
+      return;
+    }
     final ImageSource? origem = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: PFColors.surface,
@@ -72,7 +77,7 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Adicionar foto', style: PFText.h3),
+              Text('Adicionar fotos', style: PFText.h3),
               const SizedBox(height: PFSpacing.s),
               _OpcaoFoto(
                 icone: PFIcons.camara,
@@ -81,7 +86,7 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
               ),
               _OpcaoFoto(
                 icone: PFIcons.galeria,
-                texto: 'Escolher da galeria',
+                texto: 'Escolher da galeria (várias)',
                 onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
               ),
               _OpcaoFoto(
@@ -100,24 +105,40 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
 
   Future<void> _obterFoto(ImageSource origem) async {
     try {
-      final XFile? ficheiro = await ImagePicker().pickImage(
-        source: origem,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 80,
-      );
-      if (ficheiro == null || !mounted) return; // cancelou
-      final Uint8List bytes = await ficheiro.readAsBytes();
-      if (!mounted) return;
-      if (bytes.length > _tamanhoMaxFoto) {
-        PFFeedback.mostrar(context, PFTipoFeedback.erro,
-            'A foto é demasiado grande (máximo 5 MB).');
-        return;
+      final ImagePicker picker = ImagePicker();
+      final List<XFile> escolhidas;
+      if (origem == ImageSource.camera) {
+        final XFile? f = await picker.pickImage(
+            source: origem, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+        escolhidas = f == null ? <XFile>[] : <XFile>[f];
+      } else {
+        escolhidas = await picker.pickMultiImage(
+            maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
       }
-      setState(() {
-        _fotoBytes = bytes;
-        _fotoNome = ficheiro.name.isEmpty ? 'foto.jpg' : ficheiro.name;
-      });
+      if (escolhidas.isEmpty || !mounted) return; // cancelou
+
+      final int lugares = _maxFotos - _fotos.length;
+      int grandes = 0;
+      final List<FotoLocal> novas = <FotoLocal>[];
+      for (final XFile f in escolhidas.take(lugares)) {
+        final Uint8List bytes = await f.readAsBytes();
+        if (bytes.length > _tamanhoMaxFoto) {
+          grandes++;
+          continue;
+        }
+        novas.add(FotoLocal(bytes, f.name.isEmpty ? 'foto.jpg' : f.name));
+      }
+      if (!mounted) return;
+      setState(() => _fotos.addAll(novas));
+      if (grandes > 0) {
+        PFFeedback.mostrar(context, PFTipoFeedback.erro,
+            grandes == 1
+                ? 'Uma foto é demasiado grande (máximo 5 MB).'
+                : '$grandes fotos são demasiado grandes (máximo 5 MB).');
+      } else if (escolhidas.length > lugares) {
+        PFFeedback.mostrar(context, PFTipoFeedback.info,
+            'Só cabem $_maxFotos fotos.');
+      }
     } catch (_) {
       // Permissão recusada, sem câmara, etc.
       if (!mounted) return;
@@ -182,19 +203,17 @@ class _NovoPedidoScreenState extends State<NovoPedidoScreen> {
                     const SizedBox(height: PFSpacing.xl),
                     Row(
                       children: [
-                        Text('Foto', style: PFText.corpoForte),
+                        Text('Fotos', style: PFText.corpoForte),
                         const SizedBox(width: PFSpacing.s),
                         Text('(opcional)', style: PFText.secundario),
                       ],
                     ),
                     const SizedBox(height: PFSpacing.s),
-                    _CaixaFoto(
-                      foto: _fotoBytes,
+                    _CaixaFotos(
+                      fotos: _fotos,
+                      maximo: _maxFotos,
                       onAdicionar: _escolherFoto,
-                      onRemover: () => setState(() {
-                        _fotoBytes = null;
-                        _fotoNome = null;
-                      }),
+                      onRemover: (i) => setState(() => _fotos.removeAt(i)),
                     ),
                     const SizedBox(height: PFSpacing.xl),
                     Text('Urgência', style: PFText.corpoForte),
@@ -261,57 +280,45 @@ class _OpcaoFoto extends StatelessWidget {
   }
 }
 
-class _CaixaFoto extends StatelessWidget {
-  final Uint8List? foto;
+class _CaixaFotos extends StatelessWidget {
+  final List<FotoLocal> fotos;
+  final int maximo;
   final VoidCallback onAdicionar;
-  final VoidCallback onRemover;
+  final void Function(int indice) onRemover;
 
-  const _CaixaFoto({
-    required this.foto,
+  const _CaixaFotos({
+    required this.fotos,
+    required this.maximo,
     required this.onAdicionar,
     required this.onRemover,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Uint8List? bytes = foto;
-    if (bytes != null) {
+    if (fotos.isNotEmpty) {
       return Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(PFSpacing.m),
         decoration: BoxDecoration(
           color: PFColors.surface,
           borderRadius: BorderRadius.circular(PFRadius.cartao),
           border: Border.all(color: PFColors.border),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(PFRadius.botao),
-              child: Image.memory(
-                bytes,
-                width: 64,
-                height: 64,
-                fit: BoxFit.cover,
-                semanticLabel: 'Pré-visualização da foto',
-              ),
+            Wrap(
+              spacing: PFSpacing.s,
+              runSpacing: PFSpacing.s,
+              children: [
+                for (int i = 0; i < fotos.length; i++)
+                  _Miniatura(foto: fotos[i], indice: i, onRemover: onRemover),
+                if (fotos.length < maximo) _BotaoMaisFoto(onTap: onAdicionar),
+              ],
             ),
-            const SizedBox(width: PFSpacing.m),
-            Expanded(
-              child: Text('Foto adicionada', style: PFText.corpoForte),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(PFSpacing.alvo, PFSpacing.alvo),
-              ),
-              onPressed: onRemover,
-              child: Text(
-                'Remover',
-                style: PFText.secundario.copyWith(
-                  color: PFColors.error,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+            const SizedBox(height: PFSpacing.s),
+            Text('${fotos.length} de $maximo fotos',
+                style: PFText.secundario),
           ],
         ),
       );
@@ -319,7 +326,7 @@ class _CaixaFoto extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Adicionar foto',
+      label: 'Adicionar fotos',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onAdicionar,
@@ -339,7 +346,7 @@ class _CaixaFoto extends StatelessWidget {
                 ),
                 const SizedBox(width: PFSpacing.s),
                 Text(
-                  'Adicionar foto',
+                  'Adicionar fotos',
                   style: PFText.corpoForte.copyWith(
                     color: PFColors.primaryPressed,
                   ),
@@ -347,6 +354,89 @@ class _CaixaFoto extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Miniatura extends StatelessWidget {
+  final FotoLocal foto;
+  final int indice;
+  final void Function(int indice) onRemover;
+
+  const _Miniatura({
+    required this.foto,
+    required this.indice,
+    required this.onRemover,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 76,
+      height: 76,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(PFRadius.botao),
+              child: Image.memory(
+                foto.bytes,
+                fit: BoxFit.cover,
+                semanticLabel: 'Foto ${indice + 1}',
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: Semantics(
+              button: true,
+              label: 'Remover foto ${indice + 1}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => onRemover(indice),
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, size: 16, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BotaoMaisFoto extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _BotaoMaisFoto({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Adicionar mais fotos',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            color: PFColors.tint,
+            borderRadius: BorderRadius.circular(PFRadius.botao),
+            border: Border.all(color: PFColors.border),
+          ),
+          child: const Icon(Icons.add, size: 28, color: PFColors.primaryPressed),
         ),
       ),
     );

@@ -12,6 +12,10 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   // Pasta das fotos enviadas (por omissão backend/uploads)
+  // Atribuição de técnicos
+  ofertaSegundos: Number(process.env.OFERTA_TIMEOUT_S) || 60,        // tempo para o técnico aceitar
+  procuraMaxMin: Number(process.env.PROCURA_MAX_MIN ?? 15),          // 0 = procurar sem limite
+  atribuicaoIntervaloS: Number(process.env.ATRIBUICAO_INTERVALO_S) || 5,
   uploadsDir: process.env.UPLOADS_DIR || path.join(__dirname, '..', '..', 'uploads'),
   db: {
     host: process.env.DB_HOST,

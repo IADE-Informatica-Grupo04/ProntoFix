@@ -1,4 +1,3 @@
-
 const prestadorModel = require('../models/prestador.model');
 const AppError = require('../utils/AppError');
 
@@ -16,4 +15,4 @@ exports.atualizarLocalizacao = async (user, d) => {
     throw new AppError('Localização inválida', 400);
   await prestadorModel.atualizarLocalizacao(user.perfilId, latitude, longitude);
   return { latitude, longitude };
-};
+}; 

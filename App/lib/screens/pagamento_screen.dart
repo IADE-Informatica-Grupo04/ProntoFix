@@ -63,7 +63,7 @@ class _PagamentoScreenState extends State<PagamentoScreen> {
     if (!confirmar || !mounted) return;
     setState(() => _aPagar = true);
     try {
-      // A API ainda não tem rota de pagamento: fica simulado na app.
+      // POST /pedidos/:id/pagamento: o servidor regista o pagamento.
       if (widget.pedidoId != null) {
         await Api.pagar(widget.pedidoId!, _metodo);
       }

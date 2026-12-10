@@ -4,20 +4,26 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
 
-/// Foto do problema de um pedido, carregada de GET /pedidos/:id/foto.
+/// Foto do problema de um pedido, carregada de GET /pedidos/:id/fotos/:fotoId.
 /// A rota exige sessão, por isso o token vai nos cabeçalhos. Toque: ecrã inteiro.
 class PFFotoPedido extends StatelessWidget {
-  /// Valor de Pedido.fotoUrl (ex.: /pedidos/12/foto).
+  /// Um item de Pedido.fotos (ex.: /pedidos/12/fotos/5).
   final String caminho;
   final double altura;
 
-  const PFFotoPedido({super.key, required this.caminho, this.altura = 160});
+  /// null = ocupa toda a largura disponível.
+  final double? largura;
 
-  Widget _imagem({BoxFit fit = BoxFit.cover, double? altura}) => Image.network(
+  const PFFotoPedido(
+      {super.key, required this.caminho, this.altura = 160, this.largura});
+
+  Widget _imagem(
+          {BoxFit fit = BoxFit.cover, double? altura, double? largura}) =>
+      Image.network(
         Api.urlCompleto(caminho),
         headers: Api.cabecalhosAutenticados,
         height: altura,
-        width: double.infinity,
+        width: largura ?? double.infinity,
         fit: fit,
         loadingBuilder: (context, filho, progresso) => progresso == null
             ? filho
@@ -80,8 +86,30 @@ class PFFotoPedido extends StatelessWidget {
         onTap: () => _ampliar(context),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(PFRadius.botao),
-          child: _imagem(altura: altura),
+          child: _imagem(altura: altura, largura: largura),
         ),
+      ),
+    );
+  }
+}
+
+/// Todas as fotos de um pedido: uma ocupa a largura toda, várias deslizam na horizontal.
+class PFGaleriaFotos extends StatelessWidget {
+  final List<String> caminhos;
+
+  const PFGaleriaFotos({super.key, required this.caminhos});
+
+  @override
+  Widget build(BuildContext context) {
+    if (caminhos.length == 1) return PFFotoPedido(caminho: caminhos.first);
+    return SizedBox(
+      height: 140,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: caminhos.length,
+        separatorBuilder: (context, i) => const SizedBox(width: PFSpacing.s),
+        itemBuilder: (context, i) =>
+            PFFotoPedido(caminho: caminhos[i], altura: 140, largura: 180),
       ),
     );
   }

@@ -1,14 +1,16 @@
 const db = require('../config/db');
 
-// Utilizador + id do perfil (cliente.id ou tecnico.id) numa só query
+// Utilizador + id do perfil (cliente.cli_id ou tecnico.tec_id) numa só query.
+// Os aliases mantêm o formato que o resto da aplicação já usa.
 exports.findByEmail = async (email) => {
   const [rows] = await db.execute(
-    `SELECT u.id, u.nome, u.email, u.password_hash, u.tipo,
-            c.id AS cliente_id, t.id AS tecnico_id
+    `SELECT u.uti_id AS id, u.uti_nome AS nome, u.uti_email AS email,
+            u.uti_password_hash AS password_hash, u.uti_tipo AS tipo,
+            c.cli_id AS cliente_id, t.tec_id AS tecnico_id
        FROM utilizador u
-       LEFT JOIN cliente c ON c.utilizador_id = u.id
-       LEFT JOIN tecnico t ON t.utilizador_id = u.id
-      WHERE u.email = ?`,
+       LEFT JOIN cliente c ON c.cli_uti_id = u.uti_id
+       LEFT JOIN tecnico t ON t.tec_uti_id = u.uti_id
+      WHERE u.uti_email = ?`,
     [email]
   );
   return rows[0] || null;
@@ -21,7 +23,7 @@ exports.criar = async ({ nome, email, passwordHash, telefone, tipo, especialidad
     await conn.beginTransaction();
 
     const [u] = await conn.execute(
-      `INSERT INTO utilizador (nome, email, password_hash, telefone, tipo)
+      `INSERT INTO utilizador (uti_nome, uti_email, uti_password_hash, uti_telefone, uti_tipo)
        VALUES (?, ?, ?, ?, ?)`,
       [nome, email, passwordHash, telefone || null, tipo]
     );
@@ -29,18 +31,18 @@ exports.criar = async ({ nome, email, passwordHash, telefone, tipo, especialidad
     let perfilId;
     if (tipo === 'cliente') {
       const [c] = await conn.execute(
-        'INSERT INTO cliente (utilizador_id) VALUES (?)', [u.insertId]);
+        'INSERT INTO cliente (cli_uti_id) VALUES (?)', [u.insertId]);
       perfilId = c.insertId;
     } else {
       const [t] = await conn.execute(
-        'INSERT INTO tecnico (utilizador_id, especialidade) VALUES (?, ?)',
+        'INSERT INTO tecnico (tec_uti_id, tec_especialidade) VALUES (?, ?)',
         [u.insertId, especialidade]);
       perfilId = t.insertId;
     }
 
     await conn.commit();
     return { id: u.insertId, perfilId };
-    
+
   } catch (err) {
     await conn.rollback();
     throw err;

@@ -5,11 +5,18 @@ const estimativa = require('./estimativa.service');
 const atribuicao = require('./atribuicao.service');
 const AppError = require('../utils/AppError');
 const fotos = require('./fotos.service');
+const ofertaModel = require('../models/oferta.model');
+const { maxFotosPedido } = require('../config/env');
 
 // O prestador vê o codigo_qr; o cliente nunca
 const vista = (p, user) => {
-  // foto_url passa a ser a rota autenticada (GET /pedidos/:id/foto), nunca o ficheiro
-  const base = { ...p, foto_url: p.foto_url ? `/pedidos/${p.id}/foto` : null };
+  // As fotos vão como rotas autenticadas (GET /pedidos/:id/fotos/:fotoId), nunca como ficheiros
+  const { foto_ids = [], ...dados } = p;
+  const base = {
+    ...dados,
+    pago: Boolean(p.pago),
+    fotos: foto_ids.map((f) => `/pedidos/${p.id}/fotos/${f}`),
+  };
   if (user.role === 'tecnico') return base;
   const { codigo_qr, ...resto } = base;
   return resto;
@@ -44,29 +51,41 @@ exports.estimar = async (d) => {
   return estimativa.calcular(d.categoria_id, latitude, longitude);
 };
 
+// "fotos": lista de refs devolvidas por POST /pedidos/foto (sem repetidas, no máximo maxFotosPedido)
+async function lerFotos(refs) {
+  if (refs == null) return [];
+  if (!Array.isArray(refs) || refs.length > maxFotosPedido)
+    throw new AppError(`Envie no máximo ${maxFotosPedido} fotos`, 400);
+  const unicas = [...new Set(refs)];
+  for (const ref of unicas)
+    if (!(await fotos.caminho(ref))) throw new AppError('Foto inválida ou expirada', 400);
+  return unicas;
+}
+
 exports.criar = async (user, d) => {
-  const { categoria_id, descricao, morada, foto_id } = d;
+  const { categoria_id, descricao, morada } = d;
   if (!categoria_id || !descricao || !morada) throw new AppError('Dados em falta', 400);
   const { latitude, longitude } = lerLocal(d);
-  if (foto_id && !(await fotos.caminho(foto_id))) throw new AppError('Foto inválida ou expirada', 400);
+  const refs = await lerFotos(d.fotos);
 
   const est = await estimativa.calcular(categoria_id, latitude, longitude);  // recalculado no servidor
   const id = await pedidoModel.criar({
     cliente_id: user.perfilId, categoria_id, descricao, morada, latitude, longitude,
-    foto_url: foto_id || null, ...est, codigo_qr: crypto.randomUUID(),
-  });
+    ...est, codigo_qr: crypto.randomUUID(),
+  }, refs);
   await atribuicao.atribuir(id, categoria_id, latitude, longitude);
   return recarregar(user, id);
 };
 
-// Passo 1 da foto: guarda o ficheiro e devolve o foto_id a enviar em POST /pedidos
-exports.carregarFoto = async (ficheiro) => ({ foto_id: await fotos.guardar(ficheiro) });
+// Passo 1 das fotos: guarda UM ficheiro e devolve a ref a incluir em "fotos" no POST /pedidos
+exports.carregarFoto = async (ficheiro) => ({ ref: await fotos.guardar(ficheiro) });
 
-// Caminho do ficheiro, só para o cliente dono ou o prestador atribuído
-exports.caminhoFoto = async (user, id) => {
-  const p = await carregar(user, id);
-  const ficheiro = p.foto_url && (await fotos.caminho(p.foto_url));
-  if (!ficheiro) throw new AppError('Este pedido não tem foto', 404);
+// Caminho do ficheiro de uma foto do pedido, só para o cliente dono ou o prestador atribuído
+exports.caminhoFoto = async (user, id, fotoId) => {
+  await carregar(user, id);
+  const nome = Number.isInteger(fotoId) ? await pedidoModel.fotoDoPedido(id, fotoId) : null;
+  const ficheiro = nome && (await fotos.caminho(nome));
+  if (!ficheiro) throw new AppError('Foto não encontrada', 404);
   return ficheiro;
 };
 
@@ -78,11 +97,20 @@ exports.listarDoPrestador = async (user) =>
 
 exports.obter = async (user, id) => vista(await carregar(user, id), user);
 
+// O prestador só pode aceitar dentro do prazo da oferta (OFERTA_TIMEOUT_S)
 exports.aceitar = async (user, id) => {
   await carregar(user, id);
-  if (!(await pedidoModel.transitar(id, ['atribuido'], 'a_caminho')))
-    throw new AppError('Este pedido já não pode ser aceite', 409);
+  if (!(await ofertaModel.aceitar(id, user.perfilId)))
+    throw new AppError('O tempo para aceitar este pedido terminou ou já não está disponível', 409);
   return recarregar(user, id);
+};
+
+// O prestador recusa: o pedido volta à fila e é proposto ao técnico seguinte
+exports.recusar = async (user, id) => {
+  await carregar(user, id);
+  if (!(await ofertaModel.libertar(id, user.perfilId, 'recusada')))
+    throw new AppError('Este pedido já não pode ser recusado', 409);
+  return { mensagem: 'Pedido recusado' };
 };
 
 // ── Fase 2 ──────────────────────────────────────────
@@ -116,6 +144,26 @@ exports.atualizarEstado = async (user, id, { estado, preco_final }) => {
   }
   if (!(await pedidoModel.transitar(id, de, estado, campos)))
     throw new AppError(`Não é possível passar a "${estado}" a partir de "${p.estado}"`, 409);
+  return recarregar(user, id);
+};
+
+// A app manda "MB Way", "Cartão" ou "Dinheiro"; a base de dados conhece MBWay | Cartão | Monetário
+const METODOS_PAGAMENTO = {
+  mbway: 'MBWay', cartao: 'Cartão', 'cartão': 'Cartão', dinheiro: 'Monetário',
+  monetario: 'Monetário', 'monetário': 'Monetário',
+};
+
+exports.pagar = async (user, id, { metodo }) => {
+  const p = await carregar(user, id);
+  if (p.estado !== 'concluido') throw new AppError('Só se paga um pedido concluído', 409);
+  const m = METODOS_PAGAMENTO[String(metodo || '').toLowerCase().replace(/\s+/g, '')];
+  if (!m) throw new AppError('Método de pagamento inválido (MB Way, Cartão ou Dinheiro)', 400);
+  try {
+    await pedidoModel.pagar(id, m);
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') throw new AppError('Este pedido já foi pago', 409);
+    throw err;
+  }
   return recarregar(user, id);
 };
 

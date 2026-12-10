@@ -85,13 +85,13 @@ class Pedido {
   final int? tempoEstimadoMin;
   final double? precoFinal;
 
-  /// Caminho da foto do problema na API (GET /pedidos/:id/foto); null se não há.
-  final String? fotoUrl;
+  /// Fotos do problema: caminhos da API (GET /pedidos/:id/fotos/:fotoId).
+  final List<String> fotos;
 
   /// Só vem nas respostas ao prestador (é ele que mostra o QR).
   final String? codigoQr;
 
-  /// O pagamento não tem rota na API: fica registado só na app.
+  /// Já pago (registo na tabela pagamento do servidor).
   final bool pago;
   final int? estrelas;
   final String clienteNome;
@@ -99,6 +99,9 @@ class Pedido {
   final Prestador? prestador;
   final double? prestadorLatitude;
   final double? prestadorLongitude;
+
+  /// Segundos que o prestador ainda tem para aceitar (só no estado atribuido).
+  final int? ofertaSegundos;
 
   const Pedido({
     required this.id,
@@ -118,7 +121,7 @@ class Pedido {
     this.precoEstimado,
     this.tempoEstimadoMin,
     this.precoFinal,
-    this.fotoUrl,
+    this.fotos = const [],
     this.codigoQr,
     this.pago = false,
     this.estrelas,
@@ -127,9 +130,10 @@ class Pedido {
     this.prestador,
     this.prestadorLatitude,
     this.prestadorLongitude,
+    this.ofertaSegundos,
   });
 
-  bool get temFoto => fotoUrl != null && fotoUrl!.isNotEmpty;
+  bool get temFoto => fotos.isNotEmpty;
 
   bool get ativo =>
       estado != EstadoPedido.concluido && estado != EstadoPedido.cancelado;
@@ -146,7 +150,7 @@ class Pedido {
 
   /// Lê um pedido do JSON da API. [vistaPrestador] decide quem é a
   /// "contraparte" mostrada nos cartões (o cliente ou o prestador).
-  /// [pago] vem do registo local de pagamentos.
+  /// [pago] só serve para forçar o valor; por omissão vem do servidor.
   factory Pedido.fromJson(Map<String, dynamic> json,
       {bool vistaPrestador = false, bool pago = false}) {
     final String categoria = (json['categoria'] ?? '') as String;
@@ -200,15 +204,16 @@ class Pedido {
       precoEstimado: precoEstimado,
       tempoEstimadoMin: tempo,
       precoFinal: precoFinal,
-      fotoUrl: json['foto_url'] as String?,
+      fotos: ((json['fotos'] as List?) ?? const []).map((f) => f as String).toList(),
       codigoQr: json['codigo_qr'] as String?,
-      pago: pago,
+      pago: pago || json['pago'] == true,
       estrelas: (json['estrelas'] as num?)?.toInt(),
       clienteNome: (json['cliente_nome'] ?? '') as String,
       clienteTelefone: json['cliente_telefone'] as String?,
       prestador: prestador,
       prestadorLatitude: _numero(json['prestador_latitude']),
       prestadorLongitude: _numero(json['prestador_longitude']),
+      ofertaSegundos: (json['oferta_segundos'] as num?)?.toInt(),
     );
   }
 }

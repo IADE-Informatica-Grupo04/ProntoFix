@@ -1,30 +1,36 @@
 const db = require('../config/db');
 
 // Técnico livre, da categoria certa, mais próximo (Haversine em km)
-exports.maisProximo = async (categoriaId, lat, lng) => {
+// Se vier pedidoId, ignora os técnicos a quem esse pedido já foi proposto.
+exports.maisProximo = async (categoriaId, lat, lng, pedidoId = null) => {
   const [rows] = await db.execute(
-    `SELECT t.id,
+    `SELECT t.tec_id AS id,
             6371 * 2 * ASIN(SQRT(
-              POWER(SIN(RADIANS(t.latitude - ?) / 2), 2) +
-              COS(RADIANS(?)) * COS(RADIANS(t.latitude)) *
-              POWER(SIN(RADIANS(t.longitude - ?) / 2), 2)
+              POWER(SIN(RADIANS(u.uti_latitude - ?) / 2), 2) +
+              COS(RADIANS(?)) * COS(RADIANS(u.uti_latitude)) *
+              POWER(SIN(RADIANS(u.uti_longitude - ?) / 2), 2)
             )) AS distancia_km
        FROM tecnico t
-       JOIN categoria_servico c ON c.id = ? AND t.especialidade = c.nome
-      WHERE t.disponivel = 1
-        AND t.latitude IS NOT NULL
+       JOIN utilizador u ON u.id = t.tec_uti_id
+       JOIN categoria_servico c ON c.cts_id = ? AND t.tec_especialidade = c.cts_nome
+      WHERE t.tec_disponivel = 1
+        AND t.tec_latitude IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM pedido p
-                         WHERE p.tecnico_id = t.id
-                           AND p.estado IN ('atribuido','a_caminho','no_local','em_curso'))
+                         WHERE p.ped_tec_id = t.tec_id
+                           AND p.ped_estado IN ('atribuido','a_caminho','no_local','em_curso'))
+        ${pedidoId == null ? '' : `AND NOT EXISTS (SELECT 1 FROM pedido_oferta o
+                         WHERE o.peo_ped_id = ? AND o.peo_tec_id = t.tec_id)`}
       ORDER BY distancia_km ASC
       LIMIT 1`,
-    [lat, lat, lng, categoriaId]
+    pedidoId == null ? [lat, lat, lng, categoriaId] : [lat, lat, lng, categoriaId, pedidoId]
   );
   return rows[0] || null;
 };
 
 exports.definirDisponibilidade = (id, disponivel) =>
-  db.execute('UPDATE tecnico SET disponivel = ? WHERE id = ?', [disponivel ? 1 : 0, id]);
+  db.execute('UPDATE tecnico SET tec_disponivel = ? WHERE tec_id = ?', [disponivel ? 1 : 0, id]);
 
 exports.atualizarLocalizacao = (id, lat, lng) =>
-  db.execute('UPDATE tecnico SET latitude = ?, longitude = ?, localizacao_em = NOW() WHERE id = ?', [lat, lng, id]);
+  db.execute(
+    'UPDATE tecnico SET tec_latitude = ?, tec_longitude = ?, tec_localizacao_em = NOW() WHERE tec_id = ?',
+    [lat, lng, id]);

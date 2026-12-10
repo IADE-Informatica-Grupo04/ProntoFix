@@ -37,9 +37,9 @@ class _LocalizacaoOrcamentoScreenState
   LatLng? _posicao;
   String _moradaDoGps = '';
 
-  /// Identificador da foto já enviada ao servidor. Guardado para que, se a
-  /// criação do pedido falhar, tentar de novo não envie a foto outra vez.
-  String? _fotoId;
+  /// Refs das fotos já enviadas ao servidor (pela ordem de dados.fotos). Guardadas
+  /// para que, se a criação do pedido falhar, tentar de novo não as reenvie.
+  final List<String> _refs = <String>[];
 
   /// Estimativa pedida ao servidor (POST /pedidos/estimativa).
   Estimativa? _estimativa;
@@ -151,20 +151,20 @@ class _LocalizacaoOrcamentoScreenState
             'Não foi possível localizar esta morada. Use o GPS ou confirme a morada.');
         return;
       }
-      // 1) Foto (opcional): POST /pedidos/foto → foto_id
-      final bytes = widget.dados.fotoBytes;
-      if (bytes != null && _fotoId == null) {
-        _fotoId = await Api.carregarFoto(
-            bytes, widget.dados.fotoNome ?? 'foto.jpg');
+      // 1) Fotos (opcionais): POST /pedidos/foto, uma a uma → ref
+      final List<FotoLocal> fotos = widget.dados.fotos;
+      while (_refs.length < fotos.length) {
+        final FotoLocal f = fotos[_refs.length];
+        _refs.add(await Api.carregarFoto(f.bytes, f.nome));
       }
-      // 2) Pedido, com o foto_id
+      // 2) Pedido, com as refs das fotos
       final pedido = await Api.criarPedido(
         categoria: widget.dados.categoria,
         descricao: widget.dados.descricao,
         morada: _morada.text.trim(),
         latitude: local.latitude,
         longitude: local.longitude,
-        fotoId: _fotoId,
+        fotos: _refs,
       );
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil(
@@ -288,16 +288,26 @@ class _LocalizacaoOrcamentoScreenState
                               : dados.descricao,
                           style: PFText.corpoForte,
                         ),
-                        if (dados.fotoBytes != null) ...[
+                        if (dados.fotos.isNotEmpty) ...[
                           const SizedBox(height: PFSpacing.m),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(PFRadius.botao),
-                            child: Image.memory(
-                              dados.fotoBytes!,
-                              height: 120,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                              semanticLabel: 'Foto do problema',
+                          SizedBox(
+                            height: 72,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: dados.fotos.length,
+                              separatorBuilder: (context, i) =>
+                                  const SizedBox(width: PFSpacing.s),
+                              itemBuilder: (context, i) => ClipRRect(
+                                borderRadius:
+                                    BorderRadius.circular(PFRadius.botao),
+                                child: Image.memory(
+                                  dados.fotos[i].bytes,
+                                  width: 72,
+                                  height: 72,
+                                  fit: BoxFit.cover,
+                                  semanticLabel: 'Foto ${i + 1} do problema',
+                                ),
+                              ),
                             ),
                           ),
                         ],

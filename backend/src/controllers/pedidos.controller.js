@@ -9,11 +9,15 @@ exports.criar = asyncHandler(async (req, res) => res.status(201).json(await serv
 exports.carregarFoto = asyncHandler(async (req, res) => res.status(201).json(await service.carregarFoto(req.file)));
 
 exports.foto = asyncHandler(async (req, res) => {
-  const ficheiro = await service.caminhoFoto(req.user, +req.params.id);
+  const ficheiro = await service.caminhoFoto(req.user, +req.params.id, +req.params.fotoId);
   res.set('Cross-Origin-Resource-Policy', 'cross-origin');   // helmet bloqueia por omissão (Flutter web)
   res.set('Cache-Control', 'private, max-age=86400');
   await new Promise((resolve, reject) => res.sendFile(ficheiro, (err) => (err && !res.headersSent ? reject(err) : resolve())));
 });
+
+exports.pagar = asyncHandler(async (req, res) => res.status(201).json(await service.pagar(req.user, +req.params.id, req.body)));
+
+exports.recusar = asyncHandler(async (req, res) => res.json(await service.recusar(req.user, +req.params.id)));
 
 exports.listarDoCliente  = asyncHandler(async (req, res) => res.json(await service.listarDoCliente(req.user)));
 

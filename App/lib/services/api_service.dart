@@ -201,7 +201,7 @@ class Api {
   static Map<String, String> get cabecalhosAutenticados =>
       {if (token != null) 'Authorization': 'Bearer $token'};
 
-  /// Endereço completo de um caminho devolvido pela API (ex.: foto_url).
+  /// Endereço completo de um caminho devolvido pela API (ex.: um item de Pedido.fotos).
   static String urlCompleto(String caminho) => '$enderecoApi$caminho';
 
   static Never _demorou() =>
@@ -209,15 +209,9 @@ class Api {
 
   static bool get _vistaPrestador => utilizador?.prestador ?? false;
 
-  /// Pagamentos feitos nesta sessão (a API ainda não tem rota de pagamento).
-  static final Set<int> _pagos = <int>{};
-
-  static Pedido _lerPedido(dynamic json) {
-    final Map<String, dynamic> mapa = json as Map<String, dynamic>;
-    return Pedido.fromJson(mapa,
-        vistaPrestador: _vistaPrestador,
-        pago: _pagos.contains((mapa['id'] as num).toInt()));
-  }
+  static Pedido _lerPedido(dynamic json) => Pedido.fromJson(
+      json as Map<String, dynamic>,
+      vistaPrestador: _vistaPrestador);
 
   static List<Pedido> _lerLista(dynamic json) =>
       (json as List).map(_lerPedido).toList();
@@ -294,9 +288,9 @@ class Api {
     );
   }
 
-  /// POST /pedidos/foto (multipart/form-data, campo "foto") → foto_id.
-  /// O foto_id vai depois em criarPedido(fotoId: ...). Máximo 5 MB; JPEG,
-  /// PNG ou WebP.
+  /// POST /pedidos/foto (multipart/form-data, campo "foto") → ref.
+  /// Envia UMA foto; as refs vão depois em criarPedido(fotos: [...]).
+  /// Máximo 5 MB por foto; JPEG, PNG ou WebP.
   static Future<String> carregarFoto(Uint8List bytes, String nome) async {
     final http.MultipartRequest pedido = http.MultipartRequest(
         'POST', Uri.parse('$enderecoApi/pedidos/foto'))
@@ -312,7 +306,7 @@ class Api {
             'Sem ligação ao servidor. Confirme que o servidor está ligado.');
       }
       final dados = _tratarResposta(resposta);
-      return dados['foto_id'] as String;
+      return dados['ref'] as String;
     }
 
     return enviar().timeout(const Duration(seconds: 30), onTimeout: _demorou);
@@ -325,10 +319,10 @@ class Api {
     required String morada,
     double latitude = latitudeDemo,
     double longitude = longitudeDemo,
-    String? fotoId,
+    List<String> fotos = const [],
   }) async {
     return _lerPedido(await _post('/pedidos', {
-      if (fotoId != null) 'foto_id': fotoId,
+      if (fotos.isNotEmpty) 'fotos': fotos,
       'categoria_id': await idDaCategoria(categoria),
       'descricao': descricao.isEmpty ? categoria : descricao,
       'morada': morada,
@@ -353,11 +347,10 @@ class Api {
   static Future<Pedido> confirmarChegada(int id, String codigo) async =>
       _lerPedido(await _post('/pedidos/$id/chegada', {'codigo': codigo.trim()}));
 
-  /// Pagamento simulado: a API não tem rota de pagamento, por isso fica
-  /// registado só nesta sessão da app.
+  /// POST /pedidos/:id/pagamento {metodo} — o servidor regista o pagamento
+  /// (aceita "MB Way", "Cartão" ou "Dinheiro"). Só se paga um pedido concluído.
   static Future<void> pagar(int id, String metodo) async {
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    _pagos.add(id);
+    await _post('/pedidos/$id/pagamento', {'metodo': metodo});
   }
 
   /// POST /pedidos/:id/avaliacao {estrelas, comentario}
@@ -373,6 +366,11 @@ class Api {
   /// POST /pedidos/:id/aceitar — atribuido → a_caminho (devolve o codigo_qr).
   static Future<Pedido> aceitar(int id) async =>
       _lerPedido(await _post('/pedidos/$id/aceitar'));
+
+  /// POST /pedidos/:id/recusar — o pedido volta à fila e vai para outro prestador.
+  static Future<void> recusar(int id) async {
+    await _post('/pedidos/$id/recusar');
+  }
 
   /// PATCH /pedidos/:id/estado {estado: 'em_curso'} — só depois de no_local.
   static Future<Pedido> iniciarServico(int id) async =>

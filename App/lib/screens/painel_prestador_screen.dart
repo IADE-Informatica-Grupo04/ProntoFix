@@ -208,6 +208,20 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
     }
   }
 
+  /// Recusa o pedido proposto: vai para o prestador seguinte.
+  Future<void> _recusar(Pedido s) async {
+    final bool ok = await PFDialogo.confirmar(
+      context,
+      titulo: 'Recusar este pedido?',
+      texto: 'O pedido será proposto a outro prestador.',
+      textoSeguro: 'Ficar',
+      textoAcao: 'Recusar',
+      destrutivo: true,
+    );
+    if (!ok || !mounted) return;
+    _executar(() => Api.recusar(s.id), sucesso: 'Pedido recusado.');
+  }
+
   /// Pede o preço final e conclui o serviço.
   Future<void> _concluir(Pedido s) async {
     final double? preco = await showDialog<double>(
@@ -421,12 +435,17 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
           ],
           if (s.temFoto) ...[
             const SizedBox(height: PFSpacing.m),
-            PFFotoPedido(caminho: s.fotoUrl!),
+            PFGaleriaFotos(caminhos: s.fotos),
           ],
           if (s.tempoEstimadoMin != null && s.estadoApi == 'atribuido') ...[
             const SizedBox(height: 2),
             Text('Chegada estimada: ${s.tempoEstimadoMin} min',
                 style: PFText.secundario),
+          ],
+          // Tempo que resta para aceitar: depois disso o pedido passa a outro prestador.
+          if (s.estadoApi == 'atribuido' && s.ofertaSegundos != null) ...[
+            const SizedBox(height: PFSpacing.m),
+            _ContagemOferta(segundos: s.ofertaSegundos!),
           ],
           // A caminho: o cliente lê este QR para confirmar a chegada.
           if (s.estadoApi == 'a_caminho' && codigo != null) ...[
@@ -463,7 +482,77 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
               carregando: _aProcessar,
               onPressed: _aProcessar ? null : () => _avancar(s),
             ),
+            if (s.estadoApi == 'atribuido') ...[
+              const SizedBox(height: PFSpacing.s),
+              PFButton(
+                texto: 'Recusar',
+                variante: PFVariante.contorno,
+                onPressed: _aProcessar ? null : () => _recusar(s),
+              ),
+            ],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Contagem decrescente do tempo para aceitar o pedido. A cada atualização da
+/// lista (que traz os segundos que o servidor ainda dá) volta a sincronizar.
+class _ContagemOferta extends StatefulWidget {
+  final int segundos;
+
+  const _ContagemOferta({required this.segundos});
+
+  @override
+  State<_ContagemOferta> createState() => _ContagemOfertaState();
+}
+
+class _ContagemOfertaState extends State<_ContagemOferta> {
+  late int _restantes = widget.segundos;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _restantes > 0) setState(() => _restantes--);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _ContagemOferta antigo) {
+    super.didUpdateWidget(antigo);
+    if (antigo.segundos != widget.segundos) _restantes = widget.segundos;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool urgente = _restantes <= 15;
+    final Color cor = urgente ? PFColors.error : PFColors.primary;
+    final String tempo =
+        '${_restantes ~/ 60}:${(_restantes % 60).toString().padLeft(2, '0')}';
+    return Semantics(
+      liveRegion: false,
+      label: _restantes > 0
+          ? 'Tem $_restantes segundos para aceitar este pedido'
+          : 'O tempo para aceitar terminou',
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, size: 18, color: cor),
+          const SizedBox(width: PFSpacing.xs),
+          Text(
+            _restantes > 0
+                ? '$tempo s para aceitar o pedido'
+                : 'Tempo esgotado. O pedido vai passar a outro prestador.',
+            style: PFText.legenda.copyWith(color: cor),
+          ),
         ],
       ),
     );

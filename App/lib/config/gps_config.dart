@@ -14,7 +14,7 @@
 ///   flutter run --dart-define=SIMULAR_GPS=false
 ///   flutter run --dart-define=SIMULAR_GPS=true --dart-define=SIMULAR_GPS_SEGUNDOS=20
 const bool simularDeslocamentoTecnico =
-    bool.fromEnvironment('SIMULAR_GPS', defaultValue: true);
+    bool.fromEnvironment('SIMULAR_GPS', defaultValue: false);
 
 /// Duração da viagem simulada, seja qual for a distância.
 const Duration duracaoSimulacao = Duration(
