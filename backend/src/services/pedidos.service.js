@@ -6,7 +6,9 @@ const atribuicao = require('./atribuicao.service');
 const AppError = require('../utils/AppError');
 const fotos = require('./fotos.service');
 const ofertaModel = require('../models/oferta.model');
+const utilizadorModel = require('../models/utilizador.model');
 const { maxFotosPedido } = require('../config/env');
+const { chegadaRestante } = require('../utils/montecarlo');
 
 // O prestador vê o codigo_qr; o cliente nunca.
 // Os telefones só são partilhados enquanto o prestador está a caminho ou no local.
@@ -16,7 +18,7 @@ const ROTULO_METODO = { MBWay: 'MB Way', Cartao: 'Cartão', Monetario: 'Dinheiro
 
 const vista = (p, user) => {
   // As fotos vão como rotas autenticadas (GET /pedidos/:id/fotos/:fotoId), nunca como ficheiros
-  const { foto_ids = [], ...dados } = p;
+  const { foto_ids = [], prestador_foto_id, cliente_foto_id, ...dados } = p;
   const base = {
     ...dados,
     pago: Boolean(p.pago),
@@ -24,6 +26,9 @@ const vista = (p, user) => {
     cliente_telefone: ESTADOS_CONTACTO.includes(p.estado) ? p.cliente_telefone || null : null,
     prestador_telefone: ESTADOS_CONTACTO.includes(p.estado) ? p.prestador_telefone || null : null,
     fotos: foto_ids.map((f) => `/pedidos/${p.id}/fotos/${f}`),
+    // fotos de perfil: só se obtêm através do pedido, e só quem participa nele; ?v= muda quando a foto muda
+    prestador_foto: prestador_foto_id ? `/pedidos/${p.id}/prestador/foto?v=${prestador_foto_id}` : null,
+    cliente_foto: cliente_foto_id ? `/pedidos/${p.id}/cliente/foto?v=${cliente_foto_id}` : null,
   };
   if (user.role === 'tecnico') return base;
   const { codigo_qr, ...resto } = base;
@@ -70,6 +75,14 @@ async function lerFotos(refs) {
   return unicas;
 }
 
+// Minutos que faltam para o prestador chegar, dada a distância (km) que ainda tem de fazer
+exports.tempoRestante = ({ distancia_km }) => {
+  const km = Number(distancia_km);
+  if (distancia_km == null || distancia_km === '' || !Number.isFinite(km) || km < 0 || km > 500)
+    throw new AppError('distancia_km inválida', 400);
+  return { tempo_min: chegadaRestante(km) };
+};
+
 exports.criar = async (user, d) => {
   const { categoria_id, descricao, morada } = d;
   if (!categoria_id || !descricao || !morada) throw new AppError('Dados em falta', 400);
@@ -83,6 +96,17 @@ exports.criar = async (user, d) => {
   }, refs, user.id);
   await atribuicao.atribuir(id, categoria_id, latitude, longitude);
   return recarregar(user, id);
+};
+
+// Foto de perfil do prestador (pedida pelo cliente) ou do cliente (pedida pelo prestador),
+// só dentro de um pedido em que ambos participam.
+exports.caminhoFotoPerfil = async (user, id, quem) => {
+  await carregar(user, id);
+  const uti = await pedidoModel.utilizadorDe(id, quem);
+  const foto = uti ? await utilizadorModel.fotoPerfil(uti) : null;
+  const ficheiro = foto && (await fotos.caminho(foto.url));
+  if (!ficheiro) throw new AppError('Sem foto de perfil', 404);
+  return ficheiro;
 };
 
 // Passo 1 das fotos: guarda UM ficheiro e devolve a ref a incluir em "fotos" no POST /pedidos

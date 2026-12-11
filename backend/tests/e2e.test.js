@@ -1,5 +1,4 @@
-// Fluxo completo por HTTP contra a base criada por sql/create.sql (inclui registo, fotos, pagamento).
-//   TEST_DB=1 DB_NAME=pf_test node --test --test-concurrency=1 tests/e2e.test.js
+// Fluxo completo por HTTP contra a base de dados
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('os');
@@ -253,4 +252,129 @@ test('registo valida o telefone e as categorias são públicas (o registo do pre
   const cats = await api('GET', '/categorias');                  // sem token
   assert.equal(cats.status, 200);
   assert.ok(cats.json.length >= 1 && cats.json[0].nome);
+});
+
+test('tempo restante: rota protegida, valida a distância e desce com a distância', async () => {
+  assert.equal((await api('GET', '/pedidos/chegada?distancia_km=1')).status, 401);
+  assert.equal((await api('GET', '/pedidos/chegada?distancia_km=abc', { token: ana })).status, 400);
+  assert.equal((await api('GET', '/pedidos/chegada?distancia_km=-2', { token: ana })).status, 400);
+  assert.equal((await api('GET', '/pedidos/chegada', { token: ana })).status, 400);
+  const longe = (await api('GET', '/pedidos/chegada?distancia_km=5', { token: ana })).json.tempo_min;
+  const perto = (await api('GET', '/pedidos/chegada?distancia_km=0.3', { token: ana })).json.tempo_min;
+  assert.ok(longe > perto, `${longe} deveria ser maior que ${perto}`);
+  assert.equal((await api('GET', '/pedidos/chegada?distancia_km=0', { token: ana })).json.tempo_min, 1);
+  // não se confunde com GET /pedidos/:id
+  assert.equal((await api('GET', `/pedidos/${pedidoId}`, { token: ana })).status, 200);
+});
+
+test('estatísticas do prestador: avaliações, serviços, ganhos e aceitação', async () => {
+  const e = (await api('GET', '/prestadores/me/estatisticas', { token: rui })).json;
+  assert.deepEqual(e, {
+    avaliacao_media: 4, num_avaliacoes: 1, servicos_concluidos: 1, servicos_hoje: 1,
+    recebido_total: 55, recebido_mes: 55, recebido_hoje: 55, taxa_aceitacao: 100,
+  });
+  // um técnico novo, sem atividade
+  const tania = await registar('Tania', 'Prestador', 'Canalização');
+  assert.deepEqual((await api('GET', '/prestadores/me/estatisticas', { token: tania })).json, {
+    avaliacao_media: null, num_avaliacoes: 0, servicos_concluidos: 0, servicos_hoje: 0,
+    recebido_total: 0, recebido_mes: 0, recebido_hoje: 0, taxa_aceitacao: null,
+  });
+  assert.equal((await api('GET', '/prestadores/me/estatisticas', { token: ana })).status, 403);
+});
+
+test('a taxa de aceitação conta recusas e ofertas expiradas', async () => {
+  const ofertaModel = require('../src/models/oferta.model');
+  const [[t]] = await db.query("SELECT tec_id AS id FROM tecnico t JOIN utilizador u ON u.uti_id = t.tec_uti_id WHERE u.uti_email = 'rui@t.pt'");
+  // o pedido da Bia está pendente com o Rui: recusa → 1 aceite em 2 respondidas = 50 %
+  const [[p]] = await db.query("SELECT ped_id AS id FROM pedido WHERE ped_estado = 'atribuido' AND ped_tec_id = ?", [t.id]);
+  assert.equal(await ofertaModel.libertar(p.id, t.id, 'recusada'), true);
+  assert.equal((await api('GET', '/prestadores/me/estatisticas', { token: rui })).json.taxa_aceitacao, 50);
+});
+
+// ── Foto de perfil ──────────────────────────────────────────────────────────
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+const ficheirosNoDisco = () => fs.readdirSync(path.join(process.env.UPLOADS_DIR, 'pedidos')).length;
+const auth = (t) => ({ headers: { Authorization: `Bearer ${t}` } });
+
+async function enviarPerfil(token, buf, nome = 'eu.jpg') {
+  const f = new FormData();
+  if (buf) f.append('foto', new Blob([buf]), nome);
+  const r = await fetch(`${base}/perfil/foto`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: f });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const fotosDe = async (email) => (await db.query(
+  `SELECT COUNT(*) AS n FROM foto f JOIN utilizador u ON u.uti_id = f.fot_uti_id
+    WHERE u.uti_email = ? AND NOT EXISTS (SELECT 1 FROM foto_pedido fp WHERE fp.fop_fot_id = f.fot_id)`, [email]))[0][0].n;
+
+test('foto de perfil: as fotos dos pedidos não contam, e só se aceitam imagens', async () => {
+  // A Ana tem 2 fotos de pedido na base, mas ainda não tem foto de perfil
+  assert.equal((await api('GET', '/perfil', { token: ana })).json.foto, null);
+  assert.equal((await fetch(`${base}/perfil/foto`, auth(ana))).status, 404);
+
+  assert.equal((await enviarPerfil(ana, Buffer.from('isto não é uma imagem, apesar do nome .jpg'))).status, 415);
+  assert.equal((await enviarPerfil(ana, null)).status, 400);
+  const sem = await fetch(`${base}/perfil/foto`, { method: 'PUT' });
+  assert.equal(sem.status, 401);
+  assert.equal(await fotosDe('ana@t.pt'), 0);
+});
+
+test('foto de perfil: enviar, ver e substituir (fica só a mais recente)', async () => {
+  const r1 = await enviarPerfil(ana, JPEG);
+  assert.equal(r1.status, 200, JSON.stringify(r1.json));
+  assert.match(r1.json.foto, /^\/perfil\/foto\?v=\d+$/);
+  const ver = await fetch(base + r1.json.foto, auth(ana));
+  assert.equal(ver.status, 200);
+  assert.equal(ver.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await api('GET', '/perfil', { token: ana })).json.foto, r1.json.foto);
+  assert.equal(await fotosDe('ana@t.pt'), 1);
+  const [[dono]] = await db.query("SELECT COUNT(*) AS n FROM foto f JOIN utilizador u ON u.uti_id = f.fot_uti_id WHERE u.uti_email = 'ana@t.pt'");
+  assert.equal(dono.n, 3);                                  // 2 de pedido + 1 de perfil, todas dela
+
+  const antes = ficheirosNoDisco();
+  const r2 = await enviarPerfil(ana, PNG, 'nova.png');
+  assert.equal(r2.status, 200);
+  assert.notEqual(r2.json.foto, r1.json.foto);              // ?v= diferente: a app não usa a imagem em cache
+  assert.equal((await fetch(base + r2.json.foto, auth(ana))).headers.get('content-type'), 'image/png');
+  assert.equal(await fotosDe('ana@t.pt'), 1);               // a antiga foi apagada da base...
+  assert.equal(ficheirosNoDisco(), antes);                  // ...e do disco (entra 1, sai 1)
+  const [[pedidoFotos]] = await db.query('SELECT COUNT(*) AS n FROM foto_pedido');
+  assert.equal(pedidoFotos.n, 2);                           // as fotos dos pedidos não foram tocadas
+});
+
+test('foto de perfil: o cliente e o prestador veem-se um ao outro, só no pedido em comum', async () => {
+  assert.equal((await enviarPerfil(rui, JPEG)).status, 200);
+
+  const vistaAna = (await api('GET', `/pedidos/${pedidoId}`, { token: ana })).json;
+  assert.match(vistaAna.prestador_foto, new RegExp(`^/pedidos/${pedidoId}/prestador/foto\\?v=\\d+$`));
+  assert.equal((await fetch(base + vistaAna.prestador_foto, auth(ana))).status, 200);
+
+  const vistaRui = (await api('GET', `/pedidos/${pedidoId}`, { token: rui })).json;
+  assert.match(vistaRui.cliente_foto, new RegExp(`^/pedidos/${pedidoId}/cliente/foto\\?v=\\d+$`));
+  assert.equal((await fetch(base + vistaRui.cliente_foto, auth(rui))).status, 200);
+  const hist = (await api('GET', '/prestadores/me/historico', { token: rui })).json;
+  assert.ok(hist[0].cliente_foto);
+
+  // quem não participa no pedido não vê nada; e cada um só pede a foto do outro lado
+  assert.equal((await fetch(`${base}/pedidos/${pedidoId}/prestador/foto`, auth(bia))).status, 403);
+  assert.equal((await fetch(`${base}/pedidos/${pedidoId}/cliente/foto`, auth(ana))).status, 403);
+  assert.equal((await fetch(`${base}/pedidos/${pedidoId}/prestador/foto`, auth(rui))).status, 403);
+  assert.equal((await fetch(`${base}/pedidos/${pedidoId}/prestador/foto`)).status, 401);
+});
+
+test('foto de perfil: remover apaga a foto (base e disco) e deixa as dos pedidos', async () => {
+  const antes = ficheirosNoDisco();
+  const r = await api('DELETE', '/perfil/foto', { token: ana });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.foto, null);
+  assert.equal(await fotosDe('ana@t.pt'), 0);
+  assert.equal(ficheirosNoDisco(), antes - 1);
+  assert.equal((await fetch(`${base}/perfil/foto`, auth(ana))).status, 404);
+  const [[pedidoFotos]] = await db.query('SELECT COUNT(*) AS n FROM foto_pedido');
+  assert.equal(pedidoFotos.n, 2);
+  assert.equal((await api('DELETE', '/perfil/foto', { token: ana })).status, 200);   // repetir não dá erro
+
+  // o prestador deixa de ver a foto da Ana
+  const vistaRui = (await api('GET', `/pedidos/${pedidoId}`, { token: rui })).json;
+  assert.equal(vistaRui.cliente_foto, null);
+  assert.equal((await fetch(`${base}/pedidos/${pedidoId}/cliente/foto`, auth(rui))).status, 404);
 });

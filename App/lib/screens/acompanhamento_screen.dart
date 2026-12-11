@@ -44,6 +44,14 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   /// Posição do prestador no mapa (real ou simulada: config/gps_config.dart).
   final SeguimentoPrestador _seguimento = SeguimentoPrestador();
 
+  /// Minutos que faltam, recalculados com a distância atual do prestador (null
+  /// até à primeira consulta: nessa altura vale a estimativa inicial do pedido).
+  int? _etaMin;
+  int? _ultimoBalde; // distância da última consulta, arredondada a 100 m
+  DateTime _ultimaConsulta = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _aConsultarEta = false;
+  bool _aChegar = false; // a menos de 80 m da morada
+
   LatLng? get _destino => (_pedido?.latitude != null && _pedido?.longitude != null)
       ? LatLng(_pedido!.latitude!, _pedido!.longitude!)
       : null;
@@ -61,6 +69,7 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   @override
   void initState() {
     super.initState();
+    _seguimento.posicao.addListener(_aoMoverPrestador);
     _carregar();
     // "Tempo real": pergunta o estado ao servidor a cada 3 segundos.
     _atualizacao = Timer.periodic(
@@ -72,6 +81,7 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
   @override
   void dispose() {
     _atualizacao?.cancel();
+    _seguimento.posicao.removeListener(_aoMoverPrestador);
     _seguimento.dispose();
     super.dispose();
   }
@@ -172,6 +182,45 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
     }
   }
 
+  /// Cada vez que o prestador se mexe (real ou simulado): se a distância mudou
+  /// uns 100 m, pede ao servidor o tempo que falta para essa distância.
+  void _aoMoverPrestador() {
+    final LatLng? pos = _seguimento.posicao.value;
+    final LatLng? destino = _destino;
+    if (pos == null || destino == null || _estado != EstadoPedido.aCaminho) {
+      return;
+    }
+    final double metros = const Distance()(pos, destino);
+
+    final bool chegando = metros < 80;
+    if (chegando != _aChegar) setState(() => _aChegar = chegando);
+
+    final int balde = (metros / 100).round();
+    if (balde == _ultimoBalde || _aConsultarEta) return;
+    if (DateTime.now().difference(_ultimaConsulta) <
+        const Duration(seconds: 3)) {
+      return; // no máximo uma consulta de 3 em 3 segundos
+    }
+    _consultarEta(metros, balde);
+  }
+
+  Future<void> _consultarEta(double metros, int balde) async {
+    _aConsultarEta = true;
+    _ultimaConsulta = DateTime.now();
+    try {
+      final int minutos = await Api.chegadaRestante(metros / 1000);
+      if (!mounted) return;
+      setState(() {
+        _etaMin = minutos;
+        _ultimoBalde = balde;
+      });
+    } on ApiException {
+      // fica com o valor anterior e tenta de novo no próximo movimento
+    } finally {
+      _aConsultarEta = false;
+    }
+  }
+
   /// Abre a aplicação de telefone com o número do prestador.
   Future<void> _ligar(String telefone) async {
     final bool ok = await ligarPara(telefone);
@@ -197,7 +246,8 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
       case EstadoPedido.atribuido:
         return '$_primeiroNome vai atender o pedido';
       case EstadoPedido.aCaminho:
-        return '$_primeiroNome chega em ${_pedido?.tempoEstimadoMin ?? _prestador?.etaMinutos ?? 15} min';
+        if (_aChegar) return '$_primeiroNome está a chegar';
+        return '$_primeiroNome chega em ${_etaMin ?? _pedido?.tempoEstimadoMin ?? _prestador?.etaMinutos ?? 15} min';
       case EstadoPedido.noLocal:
         return '$_primeiroNome está à sua porta';
       case EstadoPedido.concluido:
@@ -311,7 +361,11 @@ class _AcompanhamentoScreenState extends State<AcompanhamentoScreen> {
                       EstadoStepper(atual: _estado),
                       const SizedBox(height: PFSpacing.l),
                       if (_prestador != null)
-                        PrestadorCard(prestador: _prestador!),
+                        PrestadorCard(
+                          prestador: _prestador!,
+                          etaMinutos:
+                              _estado == EstadoPedido.aCaminho ? _etaMin : null,
+                        ),
                     ] else
                       const PFCard(
                         child: Column(

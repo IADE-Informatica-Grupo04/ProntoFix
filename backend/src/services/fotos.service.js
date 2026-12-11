@@ -28,6 +28,12 @@ exports.guardar = async (ficheiro) => {
   return nome;
 };
 
+// Apaga o ficheiro de uma foto (ignora se já não existir).
+exports.apagar = async (nome) => {
+  if (typeof nome !== 'string' || !NOME_VALIDO.test(nome)) return;
+  try { await fs.unlink(path.join(PASTA, nome)); } catch { /* já não existe */ }
+};
+
 // Caminho absoluto, ou null se o identificador for inválido ou o ficheiro não existir.
 // A regex impede qualquer "../" ou nome inventado (path traversal).
 exports.caminho = async (nome) => {

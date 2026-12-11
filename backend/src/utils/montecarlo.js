@@ -130,4 +130,30 @@ function simularChegada(distanciaKm, opcoes = {}) {
   };
 }
 
-module.exports = { PARAMETROS, simularAmostras, simularChegada };
+// ── Tempo que FALTA, com o prestador já a caminho ───────────────────
+// A estimativa inicial (simularChegada) inclui o "arranque", o tempo até o prestador
+// sair. Depois de ele sair isso já não conta, por isso o tempo restante usa o mesmo
+// modelo SEM arranque e com mínimo de 1 min.
+// Semente fixa: as mesmas sorteios para qualquer distância, logo o tempo restante
+// nunca sobe quando a distância desce (sem oscilações no ecrã do cliente).
+const SEMENTE_RESTANTE = 20240601;
+const cacheRestante = new Map();
+
+function chegadaRestante(distanciaKm) {
+  if (!Number.isFinite(distanciaKm) || distanciaKm < 0) {
+    throw new RangeError('distanciaKm tem de ser um número >= 0');
+  }
+  const passo = Math.round(distanciaKm * 20); // passos de 50 m
+  if (!cacheRestante.has(passo)) {
+    const r = simularChegada(passo / 20, {
+      simulacoes: 2000,
+      semente: SEMENTE_RESTANTE,
+      parametros: { arranque: { min: 0, max: 0 }, minimoMin: 1 },
+    });
+    if (cacheRestante.size >= 500) cacheRestante.delete(cacheRestante.keys().next().value);
+    cacheRestante.set(passo, r.mediana);
+  }
+  return cacheRestante.get(passo);
+}
+
+module.exports = { PARAMETROS, simularAmostras, simularChegada, chegadaRestante };

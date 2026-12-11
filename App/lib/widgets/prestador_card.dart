@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/prestador.dart';
 import '../theme/app_theme.dart';
+import 'pf_avatar.dart';
 import '../theme/pf_icons.dart';
 import 'pf_card.dart';
 
@@ -11,7 +12,16 @@ class PrestadorCard extends StatelessWidget {
   final Prestador prestador;
   final Widget? rodape;
 
-  const PrestadorCard({super.key, required this.prestador, this.rodape});
+  /// Minutos que faltam (recalculados com a posição atual). Sem valor, mostra a
+  /// estimativa inicial do prestador.
+  final int? etaMinutos;
+
+  const PrestadorCard({
+    super.key,
+    required this.prestador,
+    this.rodape,
+    this.etaMinutos,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -21,15 +31,7 @@ class PrestadorCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const CircleAvatar(
-                radius: 28,
-                backgroundColor: PFColors.tint,
-                child: Icon(
-                  PFIcons.utilizador,
-                  size: 28,
-                  color: PFColors.primaryPressed,
-                ),
-              ),
+              PFAvatar(foto: prestador.foto, nome: prestador.nome, raio: 28),
               const SizedBox(width: PFSpacing.m),
               Expanded(
                 child: Column(
@@ -76,7 +78,7 @@ class PrestadorCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '${prestador.etaMinutos} min',
+                '${etaMinutos ?? prestador.etaMinutos} min',
                 style: PFText.secundario.copyWith(
                   color: PFColors.text,
                   fontWeight: FontWeight.w600,

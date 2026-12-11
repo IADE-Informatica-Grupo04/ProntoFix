@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../models/estatisticas.dart';
 import '../models/pagamento.dart';
 import '../models/pedido.dart';
 import '../models/servico.dart';
@@ -43,6 +44,9 @@ class Utilizador {
   /// Morada habitual (só clientes). Vem de GET /perfil.
   final String? morada;
 
+  /// Foto de perfil (caminho da API, ex.: /perfil/foto?v=3), se tiver.
+  final String? foto;
+
   const Utilizador({
     required this.id,
     required this.nome,
@@ -51,6 +55,7 @@ class Utilizador {
     this.telefone,
     this.especialidade,
     this.morada,
+    this.foto,
   });
 
   String get primeiroNome => nome.trim().split(' ').first;
@@ -63,6 +68,7 @@ class Utilizador {
         prestador: json['tipo'] == 'tecnico' || json['tipo'] == 'prestador',
         especialidade: json['especialidade'] as String?,
         morada: json['morada'] as String?,
+        foto: json['foto'] as String?,
       );
 
   /// Para guardar a sessão (mesmo formato que a API devolve).
@@ -74,6 +80,7 @@ class Utilizador {
         'tipo': prestador ? 'tecnico' : 'cliente',
         'especialidade': especialidade,
         'morada': morada,
+        'foto': foto,
       };
 }
 
@@ -165,6 +172,9 @@ class Api {
           break;
         case 'PATCH':
           resposta = await http.patch(url, headers: cabecalhos, body: json);
+          break;
+        case 'DELETE':
+          resposta = await http.delete(url, headers: cabecalhos);
           break;
         default:
           resposta = await http.get(url, headers: cabecalhos);
@@ -375,6 +385,20 @@ class Api {
     return (await meusPedidos()).where((p) => !p.ativo).toList();
   }
 
+  /// GET /pedidos/chegada?distancia_km= — minutos que faltam para o prestador
+  /// chegar, dada a distância que ainda tem de percorrer. É o mesmo modelo da
+  /// estimativa inicial, mas sem o tempo de arranque (ele já saiu).
+  static Future<int> chegadaRestante(double km) async {
+    final json = await _get('/pedidos/chegada?distancia_km=${km.toStringAsFixed(2)}')
+        as Map<String, dynamic>;
+    return (json['tempo_min'] as num).toInt();
+  }
+
+  /// GET /prestadores/me/estatisticas — números do painel do prestador.
+  static Future<EstatisticasPrestador> estatisticas() async =>
+      EstatisticasPrestador.fromJson(
+          await _get('/prestadores/me/estatisticas') as Map<String, dynamic>);
+
   /// GET /pedidos/:id
   static Future<Pedido> pedido(int id) async =>
       _lerPedido(await _get('/pedidos/$id'));
@@ -461,6 +485,32 @@ class Api {
         'telefone': telefone,
         if (morada != null) 'morada': morada,
       }));
+
+  /// PUT /perfil/foto (multipart, campo "foto") — define a foto de perfil.
+  /// Substitui a anterior. JPEG, PNG ou WebP, até 5 MB.
+  static Future<Utilizador> definirFotoPerfil(Uint8List bytes, String nome) async {
+    final http.MultipartRequest pedido = http.MultipartRequest(
+        'PUT', Uri.parse('$enderecoApi/perfil/foto'))
+      ..headers.addAll(cabecalhosAutenticados)
+      ..files.add(http.MultipartFile.fromBytes('foto', bytes, filename: nome));
+
+    Future<Utilizador> enviar() async {
+      http.Response resposta;
+      try {
+        resposta = await http.Response.fromStream(await pedido.send());
+      } on Exception {
+        throw const ApiException(
+            'Sem ligação ao servidor. Confirme que o servidor está ligado.');
+      }
+      return _guardarPerfil(_tratarResposta(resposta));
+    }
+
+    return enviar().timeout(const Duration(seconds: 30), onTimeout: _demorou);
+  }
+
+  /// DELETE /perfil/foto — apaga a foto de perfil.
+  static Future<Utilizador> removerFotoPerfil() async =>
+      _guardarPerfil(await _pedido('DELETE', '/perfil/foto'));
 
   /// POST /perfil/palavra-passe
   static Future<void> alterarPalavraPasse(String atual, String nova) async {

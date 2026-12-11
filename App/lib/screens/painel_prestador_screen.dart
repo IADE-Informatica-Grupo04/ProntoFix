@@ -6,12 +6,14 @@ import 'package:latlong2/latlong.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config/gps_config.dart';
+import '../models/estatisticas.dart';
 import '../models/pedido.dart';
 import '../services/api_service.dart';
 import '../services/contactos.dart';
 import '../services/gps_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
+import '../widgets/pf_avatar.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_card.dart';
 import '../widgets/pf_chip.dart';
@@ -48,6 +50,8 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
 
   /// Outros pedidos ativos deste prestador.
   List<Pedido> _outros = [];
+
+  EstatisticasPrestador? _estatisticas;
 
   bool _aCarregar = true;
   bool _aProcessar = false;
@@ -137,12 +141,28 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
         _aCarregar = false;
       });
       _avisar(anterior, _servico);
+      // Os números só mudam quando um pedido muda de estado (ou chega um novo)
+      if (_estatisticas == null ||
+          anterior?.id != _servico?.id ||
+          anterior?.estadoApi != _servico?.estadoApi) {
+        _carregarEstatisticas();
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _erro = e.mensagem;
         _aCarregar = false;
       });
+    }
+  }
+
+  /// GET /prestadores/me/estatisticas
+  Future<void> _carregarEstatisticas() async {
+    try {
+      final e = await Api.estatisticas();
+      if (mounted) setState(() => _estatisticas = e);
+    } on ApiException {
+      // fica com os números anteriores
     }
   }
 
@@ -389,6 +409,10 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
                           style: PFText.corpo,
                         ),
                       ),
+                    if (_estatisticas != null) ...[
+                      const PFTituloSeccao('As suas estatísticas'),
+                      _EstatisticasPainel(_estatisticas!),
+                    ],
                     if (_outros.isNotEmpty) ...[
                       const PFTituloSeccao('Outros pedidos ativos'),
                       ListView.builder(
@@ -431,9 +455,17 @@ class _PainelPrestadorScreenState extends State<PainelPrestadorScreen> {
           const SizedBox(height: PFSpacing.m),
           Text(s.titulo, style: PFText.h3),
           const SizedBox(height: 2),
-          Text(
-            '${s.categoria} · ${s.clienteNome}',
-            style: PFText.secundario,
+          Row(
+            children: [
+              PFAvatar(foto: s.clienteFoto, nome: s.clienteNome, raio: 14),
+              const SizedBox(width: PFSpacing.s),
+              Expanded(
+                child: Text(
+                  '${s.categoria} · ${s.clienteNome}',
+                  style: PFText.secundario,
+                ),
+              ),
+            ],
           ),
           if (s.morada.isNotEmpty) ...[
             const SizedBox(height: 2),
@@ -654,6 +686,110 @@ class _DialogoValorFinalState extends State<_DialogoValorFinal> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Estatísticas do prestador: as mesmas que o cliente vê (avaliação, nº de
+/// avaliações e serviços) mais o que ganhou e a taxa de aceitação.
+class _EstatisticasPainel extends StatelessWidget {
+  final EstatisticasPrestador e;
+
+  const _EstatisticasPainel(this.e);
+
+  @override
+  Widget build(BuildContext context) {
+    final String media = e.avaliacaoMedia == null
+        ? '—'
+        : e.avaliacaoMedia!.toStringAsFixed(1).replaceAll('.', ',');
+    final List<_Metrica> metricas = [
+      _Metrica(
+        icone: PFIcons.estrela,
+        valor: media,
+        rotulo: e.numAvaliacoes == 0
+            ? 'Sem avaliações'
+            : e.numAvaliacoes == 1
+                ? '1 avaliação'
+                : '${e.numAvaliacoes} avaliações',
+      ),
+      _Metrica(
+        icone: PFIcons.lista,
+        valor: '${e.servicosConcluidos}',
+        rotulo: e.servicosConcluidos == 1
+            ? 'serviço concluído'
+            : 'serviços concluídos',
+      ),
+      _Metrica(
+        icone: PFIcons.relogio,
+        valor: euros(e.recebidoHoje),
+        rotulo: e.servicosHoje == 0
+            ? 'recebido hoje'
+            : e.servicosHoje == 1
+                ? 'recebido hoje · 1 serviço'
+                : 'recebido hoje · ${e.servicosHoje} serviços',
+      ),
+      _Metrica(
+        icone: PFIcons.dinheiro,
+        valor: euros(e.recebidoMes),
+        rotulo: 'recebido este mês',
+      ),
+      _Metrica(
+        icone: PFIcons.recibo,
+        valor: euros(e.recebidoTotal),
+        rotulo: 'recebido no total',
+      ),
+      _Metrica(
+        icone: PFIcons.verificado,
+        valor: e.taxaAceitacao == null ? '—' : '${e.taxaAceitacao}%',
+        rotulo: e.taxaAceitacao == null
+            ? 'ainda sem pedidos'
+            : 'dos pedidos aceites',
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, caixa) {
+        final double largura = (caixa.maxWidth - PFSpacing.m) / 2;
+        return Wrap(
+          spacing: PFSpacing.m,
+          runSpacing: PFSpacing.m,
+          children: [
+            for (final m in metricas) SizedBox(width: largura, child: m),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Metrica extends StatelessWidget {
+  final IconData icone;
+  final String valor;
+  final String rotulo;
+
+  const _Metrica({
+    required this.icone,
+    required this.valor,
+    required this.rotulo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '$valor, $rotulo',
+      excludeSemantics: true,
+      child: PFCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icone, size: 20, color: PFColors.primaryPressed),
+            const SizedBox(height: PFSpacing.s),
+            Text(valor, style: PFText.h3),
+            const SizedBox(height: 2),
+            Text(rotulo, style: PFText.secundario),
+          ],
         ),
       ),
     );

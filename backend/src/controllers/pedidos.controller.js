@@ -1,19 +1,25 @@
 // Controlador dos Pedidos
 const asyncHandler = require('../utils/asyncHandler');
 const service = require('../services/pedidos.service');
+const enviarFicheiro = require('../utils/enviarFicheiro');
 
 exports.estimar = asyncHandler(async (req, res) => res.json(await service.estimar(req.body)));
+
+exports.tempoRestante = asyncHandler(async (req, res) => res.json(service.tempoRestante(req.query)));
 
 exports.criar = asyncHandler(async (req, res) => res.status(201).json(await service.criar(req.user, req.body)));
 
 exports.carregarFoto = asyncHandler(async (req, res) => res.status(201).json(await service.carregarFoto(req.file)));
 
 exports.foto = asyncHandler(async (req, res) => {
-  const ficheiro = await service.caminhoFoto(req.user, +req.params.id, +req.params.fotoId);
-  res.set('Cross-Origin-Resource-Policy', 'cross-origin');   // helmet bloqueia por omissão (Flutter web)
-  res.set('Cache-Control', 'private, max-age=86400');
-  await new Promise((resolve, reject) => res.sendFile(ficheiro, (err) => (err && !res.headersSent ? reject(err) : resolve())));
+  await enviarFicheiro(res, await service.caminhoFoto(req.user, +req.params.id, +req.params.fotoId));
 });
+
+exports.fotoPrestador = asyncHandler(async (req, res) =>
+  enviarFicheiro(res, await service.caminhoFotoPerfil(req.user, +req.params.id, 'prestador')));
+
+exports.fotoCliente = asyncHandler(async (req, res) =>
+  enviarFicheiro(res, await service.caminhoFotoPerfil(req.user, +req.params.id, 'cliente')));
 
 exports.pagar = asyncHandler(async (req, res) => res.status(201).json(await service.pagar(req.user, +req.params.id, req.body)));
 

@@ -7,6 +7,7 @@ router.use(auth, role('tecnico'));
 
 router.get('/me/pedidos', controller.meusPedidos);
 router.get('/me/historico', controller.historico);
+router.get('/me/estatisticas', controller.estatisticas);
 router.patch('/me/disponibilidade', controller.disponibilidade);
 router.patch('/me/localizacao', controller.localizacao);
 

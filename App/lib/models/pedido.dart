@@ -95,6 +95,9 @@ class Pedido {
   final int? estrelas;
   final String clienteNome;
   final String? clienteTelefone;
+
+  /// Foto de perfil do cliente (caminho da API), se tiver. Só o prestador a recebe.
+  final String? clienteFoto;
   final Prestador? prestador;
   final double? prestadorLatitude;
   final double? prestadorLongitude;
@@ -133,6 +136,7 @@ class Pedido {
     this.estrelas,
     this.clienteNome = '',
     this.clienteTelefone,
+    this.clienteFoto,
     this.prestador,
     this.prestadorLatitude,
     this.prestadorLongitude,
@@ -184,6 +188,7 @@ class Pedido {
             servicos: (json['prestador_servicos'])?.toInt(),
             etaMinutos: tempo ?? 15,
             telefone: json['prestador_telefone'] as String?,
+            foto: json['prestador_foto'] as String?,
           );
 
     String preco;
@@ -222,6 +227,7 @@ class Pedido {
       estrelas: (json['estrelas'] as num?)?.toInt(),
       clienteNome: (json['cliente_nome'] ?? '') as String,
       clienteTelefone: json['cliente_telefone'] as String?,
+      clienteFoto: json['cliente_foto'] as String?,
       prestador: prestador,
       prestadorLatitude: _numero(json['prestador_latitude']),
       prestadorLongitude: _numero(json['prestador_longitude']),

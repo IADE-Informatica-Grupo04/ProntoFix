@@ -2,6 +2,7 @@
 // Único sítio que conhece os nomes das colunas (ped_*, cts_*, uti_* ...).
 // Os aliases devolvem os nomes que o resto da aplicação e a app Flutter usam.
 const db = require('../config/db');
+const { FOTO_PERFIL_ID } = require('./utilizador.model');
 
 const BASE = `
   SELECT p.ped_id AS id, p.ped_cli_id AS cliente_id, p.ped_tec_id AS tecnico_id,
@@ -23,6 +24,8 @@ const BASE = `
          (SELECT COUNT(*) FROM avaliacao a WHERE a.ava_tec_id = t.tec_id) AS prestador_num_avaliacoes,
          (SELECT COUNT(*) FROM pedido x
            WHERE x.ped_tec_id = t.tec_id AND x.ped_estado = 'concluido') AS prestador_servicos,
+         (${FOTO_PERFIL_ID('tu.uti_id')}) AS prestador_foto_id,
+         (${FOTO_PERFIL_ID('cu.uti_id')}) AS cliente_foto_id,
          av.ava_estrelas AS estrelas, av.ava_comentario AS avaliacao_comentario,
          g.pag_id IS NOT NULL AS pago, g.pag_metodo AS pagamento_metodo,
          g.pag_valor AS pagamento_valor, g.pag_pagamento_em AS pagamento_em
@@ -78,6 +81,15 @@ exports.criar = async (p, fotosRefs = [], utilizadorId = null) => {
   } finally {
     conn.release();
   }
+};
+
+// Id do utilizador do prestador ou do cliente de um pedido (quem: 'prestador' | 'cliente')
+exports.utilizadorDe = async (pedidoId, quem) => {
+  const sql = quem === 'prestador'
+    ? 'SELECT t.tec_uti_id AS uti FROM pedido p JOIN tecnico t ON t.tec_id = p.ped_tec_id WHERE p.ped_id = ?'
+    : 'SELECT c.cli_uti_id AS uti FROM pedido p JOIN cliente c ON c.cli_id = p.ped_cli_id WHERE p.ped_id = ?';
+  const [rows] = await db.execute(sql, [pedidoId]);
+  return rows[0]?.uti ?? null;
 };
 
 exports.obter = async (id) => {

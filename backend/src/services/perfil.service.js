@@ -1,11 +1,40 @@
 const bcrypt = require('bcrypt');
 const utilizadorModel = require('../models/utilizador.model');
 const AppError = require('../utils/AppError');
+const fotos = require('./fotos.service');
 
+// foto = rota autenticada da foto de perfil (?v= muda quando a foto muda), ou null
 exports.obter = async (user) => {
-  const perfil = await utilizadorModel.perfil(user.id);
-  if (!perfil) throw new AppError('Utilizador não encontrado', 404);
-  return perfil;
+  const { foto_id, ...perfil } = (await utilizadorModel.perfil(user.id)) || {};
+  if (!perfil.id) throw new AppError('Utilizador não encontrado', 404);
+  return { ...perfil, foto: foto_id ? `/perfil/foto?v=${foto_id}` : null };
+};
+
+// Foto de perfil: fica só a mais recente (as anteriores são apagadas, base de dados e disco)
+exports.definirFoto = async (user, ficheiro) => {
+  const ref = await fotos.guardar(ficheiro);
+  try {
+    const antigas = await utilizadorModel.definirFotoPerfil(user.id, ref);
+    await Promise.all(antigas.map(fotos.apagar));
+  } catch (err) {
+    await fotos.apagar(ref);
+    throw err;
+  }
+  return exports.obter(user);
+};
+
+// Remove a foto de perfil por completo (RGPD: direito ao apagamento)
+exports.removerFoto = async (user) => {
+  const antigas = await utilizadorModel.removerFotosPerfil(user.id);
+  await Promise.all(antigas.map(fotos.apagar));
+  return exports.obter(user);
+};
+
+exports.caminhoFoto = async (user) => {
+  const foto = await utilizadorModel.fotoPerfil(user.id);
+  const ficheiro = foto && (await fotos.caminho(foto.url));
+  if (!ficheiro) throw new AppError('Sem foto de perfil', 404);
+  return ficheiro;
 };
 
 // Nome, telefone (opcional) e, só para clientes, a morada habitual (opcional)

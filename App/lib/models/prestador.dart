@@ -9,6 +9,9 @@ class Prestador {
   final int? id;
   final String? telefone;
 
+  /// Foto de perfil (caminho da API), se tiver.
+  final String? foto;
+
   const Prestador({
     required this.nome,
     required this.profissao,
@@ -18,6 +21,7 @@ class Prestador {
     required this.etaMinutos,
     this.id,
     this.telefone,
+    this.foto,
   });
 
   /// Avaliação com vírgula decimal, por exemplo "4,8".

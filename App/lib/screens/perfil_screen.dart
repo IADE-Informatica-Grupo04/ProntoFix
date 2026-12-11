@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../app_routes.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/pf_icons.dart';
+import '../widgets/pf_avatar.dart';
 import '../widgets/pf_button.dart';
 import '../widgets/pf_card.dart';
 import '../widgets/pf_chip.dart';
@@ -21,6 +25,11 @@ class PerfilScreen extends StatefulWidget {
 }
 
 class _PerfilScreenState extends State<PerfilScreen> {
+  bool _aEnviarFoto = false;
+
+  /// Limite do servidor: 5 MB (o image_picker já reduz a imagem).
+  static const int _tamanhoMaxFoto = 5 * 1024 * 1024;
+
   @override
   void initState() {
     super.initState();
@@ -35,6 +44,165 @@ class _PerfilScreenState extends State<PerfilScreen> {
     } on ApiException {
       // fica com o que já se sabe da sessão
     }
+  }
+
+  /// Escolher a origem da foto (ou removê-la).
+  Future<void> _mudarFoto() async {
+    final bool temFoto = (Api.utilizador?.foto ?? '').isNotEmpty;
+    final String? escolha = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: PFColors.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(PFIcons.camara, color: PFColors.primaryPressed),
+              title: Text('Tirar foto', style: PFText.corpoForte),
+              onTap: () => Navigator.of(ctx).pop('camara'),
+            ),
+            ListTile(
+              leading: const Icon(PFIcons.imagem, color: PFColors.primaryPressed),
+              title: Text('Escolher da galeria', style: PFText.corpoForte),
+              onTap: () => Navigator.of(ctx).pop('galeria'),
+            ),
+            if (temFoto)
+              ListTile(
+                leading: const Icon(PFIcons.lixo, color: PFColors.error),
+                title: Text('Remover foto',
+                    style: PFText.corpoForte.copyWith(color: PFColors.error)),
+                onTap: () => Navigator.of(ctx).pop('remover'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (escolha == null || !mounted) return;
+    if (escolha == 'remover') {
+      await _removerFoto();
+    } else {
+      await _escolherFoto(
+          escolha == 'camara' ? ImageSource.camera : ImageSource.gallery);
+    }
+  }
+
+  Future<void> _escolherFoto(ImageSource origem) async {
+    try {
+      final XFile? ficheiro = await ImagePicker().pickImage(
+        source: origem,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        preferredCameraDevice: CameraDevice.front,
+      );
+      if (ficheiro == null || !mounted) return; // cancelou
+      final Uint8List bytes = await ficheiro.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _tamanhoMaxFoto) {
+        PFFeedback.mostrar(context, PFTipoFeedback.erro,
+            'A foto é demasiado grande (máximo 5 MB).');
+        return;
+      }
+      setState(() => _aEnviarFoto = true);
+      await Api.definirFotoPerfil(
+          bytes, ficheiro.name.isEmpty ? 'perfil.jpg' : ficheiro.name);
+      if (!mounted) return;
+      setState(() => _aEnviarFoto = false);
+      PFFeedback.mostrar(
+          context, PFTipoFeedback.sucesso, 'Foto de perfil atualizada.');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _aEnviarFoto = false);
+      PFFeedback.mostrar(context, PFTipoFeedback.erro, e.mensagem);
+    } catch (_) {
+      // Permissão recusada, sem câmara, etc.
+      if (!mounted) return;
+      PFFeedback.mostrar(
+        context,
+        PFTipoFeedback.erro,
+        origem == ImageSource.camera
+            ? 'Não foi possível abrir a câmara. Verifique as permissões.'
+            : 'Não foi possível abrir a galeria. Verifique as permissões.',
+      );
+    }
+  }
+
+  Future<void> _removerFoto() async {
+    final bool ok = await PFDialogo.confirmar(
+      context,
+      icone: PFIcons.lixo,
+      titulo: 'Remover a foto de perfil?',
+      texto: 'A foto é apagada do servidor.',
+      textoSeguro: 'Manter',
+      textoAcao: 'Remover',
+      destrutivo: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _aEnviarFoto = true);
+    try {
+      await Api.removerFotoPerfil();
+      if (!mounted) return;
+      setState(() => _aEnviarFoto = false);
+      PFFeedback.mostrar(context, PFTipoFeedback.sucesso, 'Foto removida.');
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _aEnviarFoto = false);
+      PFFeedback.mostrar(context, PFTipoFeedback.erro, e.mensagem);
+    }
+  }
+
+  /// Avatar com um pequeno ícone de câmara: toque para mudar a foto.
+  Widget _avatar(String nome, String? foto) {
+    return Semantics(
+      button: true,
+      label: 'Alterar foto de perfil',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: _aEnviarFoto ? null : _mudarFoto,
+        child: SizedBox(
+          width: 72,
+          height: 72,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              PFAvatar(foto: foto, nome: nome, raio: 36),
+              if (_aEnviarFoto)
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black38,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 3, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: PFColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: PFColors.surface, width: 2),
+                  ),
+                  child: const Icon(PFIcons.camara,
+                      size: 14, color: PFColors.surface),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _abrir(String rota) async {
@@ -85,16 +253,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                   PFCard(
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: PFColors.tint,
-                          child: Text(
-                            nome.isEmpty ? '?' : nome.substring(0, 1),
-                            style: PFText.h3.copyWith(
-                              color: PFColors.primaryPressed,
-                            ),
-                          ),
-                        ),
+                        _avatar(nome, u?.foto),
                         const SizedBox(width: PFSpacing.l),
                         Expanded(
                           child: Column(
