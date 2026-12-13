@@ -24,9 +24,8 @@ Projeto Multidisciplinar · **Grupo 04**
 | Documento | Estado | Ligação |
 |---|---|---|
 | Proposta inicial (v1) | ✅ Entregue (02.10.2026) | [PDF](Documentos/g04-proposta-v1.pdf)|
-| Proposta v2 (se houver alterações significativas) | ⏳ Por entregar | n/a |
 | Relatório intermédio | ✅ Entregue(08.11.2026) | [PDF](Documentos/g04-relatorio-intermedio.pdf) [Markdown](Documentos/g04-relatorio-intermedio.md)|
-| Relatório final | ⏳ Por entregar (11.12.2026) | n/a |
+| Relatório final | ⏳ Por entregar (11.12.2026) | [PDF](Documentos/g04-relatorio-final.ppdf) [Markdwown](Projecto_prontofix/04_Docuumentacao_Tecnica/g04-relatorio-final.md)|
 | Memória e arquivo documental | 🚧 Em construção | [`Projeto_ProntoFix/`](Projeto_ProntoFix/) |
 | Documentação REST | ✅ Entregue | [Relatório Intermedio](Documentos/g04-relatorio-intermedio.pdf) |
 | BD Report | ✅ Entregue | [PDF](Documentos/g04-bd-report.pdf) |
