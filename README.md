@@ -25,11 +25,11 @@ Projeto Multidisciplinar · **Grupo 04**
 |---|---|---|
 | Proposta inicial (v1) | ✅ Entregue (02.10.2026) | [PDF](Documentos/g04-proposta-v1.pdf)|
 | Relatório intermédio | ✅ Entregue(08.11.2026) | [PDF](Documentos/g04-relatorio-intermedio.pdf) [Markdown](Documentos/g04-relatorio-intermedio.md)|
-| Relatório final | ✅ Entregue(13.12.2026) | [PDF](Documentos/g04-relatorio-final.pdf) [Markdwown](Projecto_prontofix/04_Docuumentacao_Tecnica/g04-relatorio-final.md)|
+| Relatório final | ✅ Entregue(13.12.2026) | [PDF](Documentos/g04-relatorio-final.pdf) [Markdwown](Projecto_ProntoFix/04_Docuumentacao_Tecnica/g04-relatorio-final.md)|
 | Memória e arquivo documental | ✅ Entregue | [`Projeto_ProntoFix/`](Projeto_ProntoFix/) |
 | Documentação REST | ✅ Entregue | [Relatório Intermedio](Documentos/g04-relatorio-intermedio.pdf) |
 | BD Report | ✅ Entregue | [PDF](Documentos/g04-bd-report.pdf) |
-| Manual do utilizador | ✅ Entregue(13.12.2026) | [PDF](Projecto_prontofix/04_Documentacao_Tecnica/ProntoFix_Manual_do_Utilizador.pdf) |
+| Manual do utilizador | ✅ Entregue(13.12.2026) | [PDF](Projecto_ProntoFix/04_Documentacao_Tecnica/ProntoFix_Manual_do_Utilizador.pdf) |
 | Mockups (Figma) | ✅ Entregue |[Figma Link](https://www.figma.com/design/HrEaTVDkBjhdbS3D8eG3up/ProntoFix?node-id=7-2&p=f&t=p5Bb5hwKgvmV4fnc-0) |
 
 
@@ -228,7 +228,7 @@ Princípios:
 
 ## 🗂️ Modelo do domínio
 
-![Diagrama de classes](Projecto_prontofix/02_imagens/Base_de_Dados.png)
+![Diagrama de classes](Projecto_ProntoFix/02_imagens/Base_de_Dados.png)
 
 | Entidade | Descrição |
 |---|---|
@@ -249,14 +249,14 @@ Princípios:
 - Pagamento e avaliação só existem com o pedido concluído (no máximo um de cada).
 - O código QR é gerado por pedido e só é válido para o prestador atribuído.
 
-o dicionário de dados [Bd_report](Projecto_prontofix/04-Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
-ficheiros `create.sql`, `populate.sql` e `queries.sql` [Bd_report](Projecto_prontofix/05_Artefactos/Base_de_dados)
+o dicionário de dados [Bd_report](Projecto_ProntoFix/04-Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
+ficheiros `create.sql`, `populate.sql` e `queries.sql` [Bd_report](Projecto_ProntoFix/05_Artefactos/Base_de_dados)
 
 ---
 
 ## 🔌 API REST 
 
-Documentação da API REST [PDF](Projecto_prontofix/04-Documentacao_Tecnica/ProntoFix_API_REST.pdf)
+Documentação da API REST [PDF](Projecto_ProntoFix/04-Documentacao_Tecnica/ProntoFix_API_REST.pdf)
 ## 📁 Estrutura do repositório
 
 ```
