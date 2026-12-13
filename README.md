@@ -344,11 +344,6 @@ ProntoFix/
 ---
 
 ## ▶️ Como executar
-
-> 🚧 O código da aplicação e do servidor será adicionado a partir da 2.ª entrega. Os passos abaixo são o plano e serão confirmados nessa altura.
-
-**Pré-requisitos (previstos):** Flutter SDK, Node.js (LTS), MySQL 8.
-
 1. **Base de dados:** executar `create.sql` e `populate.sql` num servidor MySQL.
 2. **Servidor:** na pasta `backend/`, instalar dependências, configurar as variáveis de ambiente (ligação à base de dados e chave de autenticação) e arrancar a API.
 3. **App:** na pasta `app/`, obter dependências com `flutter pub get` e executar com `flutter run` num dispositivo ou emulador Android.
