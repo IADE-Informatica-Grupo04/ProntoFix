@@ -25,11 +25,11 @@ Projeto Multidisciplinar · **Grupo 04**
 |---|---|---|
 | Proposta inicial (v1) | ✅ Entregue (02.10.2026) | [PDF](Documentos/g04-proposta-v1.pdf)|
 | Relatório intermédio | ✅ Entregue(08.11.2026) | [PDF](Documentos/g04-relatorio-intermedio.pdf) [Markdown](Documentos/g04-relatorio-intermedio.md)|
-| Relatório final | ⏳ Por entregar (11.12.2026) | [PDF](Documentos/g04-relatorio-final.ppdf) [Markdwown](Projecto_prontofix/04_Docuumentacao_Tecnica/g04-relatorio-final.md)|
-| Memória e arquivo documental | 🚧 Em construção | [`Projeto_ProntoFix/`](Projeto_ProntoFix/) |
+| Relatório final | ✅ Entregue(13.12.2026) | [PDF](Documentos/g04-relatorio-final.pdf) [Markdwown](Projecto_prontofix/04_Docuumentacao_Tecnica/g04-relatorio-final.md)|
+| Memória e arquivo documental | ✅ Entregue | [`Projeto_ProntoFix/`](Projeto_ProntoFix/) |
 | Documentação REST | ✅ Entregue | [Relatório Intermedio](Documentos/g04-relatorio-intermedio.pdf) |
 | BD Report | ✅ Entregue | [PDF](Documentos/g04-bd-report.pdf) |
-| Manual do utilizador | ⏳ Por entregar | n/a |
+| Manual do utilizador | ✅ Entregue(13.12.2026) | [PDF](Projecto_prontofix/04_Documentacao_Tecnica/ProntoFix_Manual_do_Utilizador.pdf) |
 | Mockups (Figma) | ✅ Entregue |[Figma Link](https://www.figma.com/design/HrEaTVDkBjhdbS3D8eG3up/ProntoFix?node-id=7-2&p=f&t=p5Bb5hwKgvmV4fnc-0) |
 
 
@@ -228,18 +228,19 @@ Princípios:
 
 ## 🗂️ Modelo do domínio
 
-![Diagrama de classes preliminar](Documentos/img/classes.png)
+![Diagrama de classes](Projecto_prontofix/02_imagens/Base_de_Dados.png)
 
 | Entidade | Descrição |
 |---|---|
 | **Utilizador** | Entidade base (nome, email, telefone, palavra-passe com hash) |
 | **Cliente** | Quem pede a reparação |
-| **Prestador** | Profissional que executa o serviço (disponibilidade, validação, avaliação média, localização) |
-| **Categoria** | Tipo de serviço (canalização, eletricidade, serralharia...) |
+| **Tecnico** | Profissional que executa o serviço (disponibilidade, validação, avaliação média, localização) |
+| **Categoria_serviço** | Tipo de serviço (canalização, eletricidade, serralharia...) |
 | **Pedido** | Pedido urgente (descrição, foto, morada, estado, preços, código QR) |
 | **Pagamento** | Pagamento simulado de um pedido |
 | **Avaliação** | Avaliação do prestador pelo cliente (1 a 5 estrelas e comentário) |
-| **Notificação** | Mensagem enviada a um utilizador |
+| **Foto** | Imagens para perfil de utilizadores e associadas a pedidos|
+| **Foto_pedido** | Ligação da **Foto** ao **Pedido** |
 
 **Regras de negócio principais**
 
@@ -248,31 +249,14 @@ Princípios:
 - Pagamento e avaliação só existem com o pedido concluído (no máximo um de cada).
 - O código QR é gerado por pedido e só é válido para o prestador atribuído.
 
-O modelo ER, o dicionário de dados e os ficheiros `create.sql`, `populate.sql` e `queries.sql` serão adicionados na 2.ª entrega.
+o dicionário de dados [Bd_report](Projecto_prontofix/04-Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
+ficheiros `create.sql`, `populate.sql` e `queries.sql` [Bd_report](Projecto_prontofix/05_Artefactos/Base_de_dados)
 
 ---
 
-## 🔌 API REST (preliminar)
+## 🔌 API REST 
 
-> Proposta inicial, sujeita a alterações. A documentação completa seguirá o formato indicado no briefing e será adicionada na 2.ª entrega.
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `POST` | `/auth/register` | Registar cliente ou prestador |
-| `POST` | `/auth/login` | Iniciar sessão |
-| `POST` | `/pedidos` | Criar pedido urgente |
-| `GET` | `/pedidos/:id` | Consultar pedido e estado |
-| `PATCH` | `/pedidos/:id/cancelar` | Cancelar pedido antes da aceitação |
-| `PATCH` | `/pedidos/:id/aceitar` | Prestador aceita pedido |
-| `PATCH` | `/pedidos/:id/estado` | Atualizar estado do serviço |
-| `POST` | `/pedidos/:id/chegada` | Validar chegada por QR Code |
-| `POST` | `/pedidos/:id/avaliacao` | Avaliar prestador |
-| `GET` | `/clientes/:id/pedidos` | Histórico do cliente |
-| `PATCH` | `/prestadores/:id/disponibilidade` | Ativar ou desativar disponibilidade |
-| `PUT` | `/prestadores/:id/localizacao` | Atualizar localização |
-
----
-
+Documentação da API REST [PDF](Projecto_prontofix/04-Documentacao_Tecnica/ProntoFix_API_REST.pdf)
 ## 📁 Estrutura do repositório
 
 ```
@@ -287,10 +271,12 @@ ProntoFix/
 │   ├── 03_Videos/
 │   ├── 04_Documentacao_Tecnica/
 │   ├── 05_Artefactos/
+|   |   ├── app/
+|   |   ├── backend/
+|   |   ├── Base_de_dados/
+|   |   ├── Apresentacoes/
 │   ├── 06_Dados_Investigacao/
 │   └── 07_Autorizacoes/
-├── app/                           # (a criar) Aplicação Flutter
-└── backend/                       # (a criar) Servidor Node.js e API REST
 ```
 
 ---
