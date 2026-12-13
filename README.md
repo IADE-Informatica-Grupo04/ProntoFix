@@ -29,7 +29,7 @@ Projeto Multidisciplinar · **Grupo 04**
 | Memória e arquivo documental | ✅ Entregue | [`Projeto_ProntoFix/`](Projeto_ProntoFix/) |
 | Documentação REST | ✅ Entregue | [Relatório Intermedio](Documentos/g04-relatorio-intermedio.pdf) |
 | BD Report | ✅ Entregue | [PDF](Documentos/g04-bd-report.pdf) |
-| Manual do utilizador | ✅ Entregue(13.12.2026) | [PDF](Projecto_ProntoFix/04_Documentacao_Tecnica/ProntoFix_Manual_do_Utilizador.pdf) |
+| Manual do utilizador | ✅ Entregue(13.12.2026) | [PDF](Projeto_ProntoFix/04_Documentacao_Tecnica/ProntoFix_Manual_do_Utilizador.pdf) |
 | Mockups (Figma) | ✅ Entregue |[Figma Link](https://www.figma.com/design/HrEaTVDkBjhdbS3D8eG3up/ProntoFix?node-id=7-2&p=f&t=p5Bb5hwKgvmV4fnc-0) |
 
 
