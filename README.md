@@ -228,7 +228,7 @@ Princípios:
 
 ## 🗂️ Modelo do domínio
 
-![Diagrama de classes](Projeto_ProntoFix/02_imagens/Base_de_dados.png)
+![Diagrama de classes](Projeto_ProntoFix/02_Imagens/Base_de_dados.png)
 
 | Entidade | Descrição |
 |---|---|
