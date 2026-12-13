@@ -228,7 +228,7 @@ Princípios:
 
 ## 🗂️ Modelo do domínio
 
-![Diagrama de classes](Projeto_ProntoFix/02_imagens/Base_de_Dados.png)
+![Diagrama de classes](Projeto_ProntoFix/02_imagens/Base_de_dados.png)
 
 | Entidade | Descrição |
 |---|---|
@@ -250,7 +250,7 @@ Princípios:
 - O código QR é gerado por pedido e só é válido para o prestador atribuído.
 
 o dicionário de dados [Bd_report](Projeto_ProntoFix/04_Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
-ficheiros `create.sql`, `populate.sql` e `queries.sql` [Bd_report](Projeto_ProntoFix/05_Artefactos/Base_de_dados)
+ficheiros `create.sql`, `populate.sql` e `queries.sql` [Base_de_dados](Projeto_ProntoFix/05_Artefactos/Base_de_dados)
 
 ---
 
