@@ -249,14 +249,14 @@ Princípios:
 - Pagamento e avaliação só existem com o pedido concluído (no máximo um de cada).
 - O código QR é gerado por pedido e só é válido para o prestador atribuído.
 
-o dicionário de dados [Bd_report](Projeto_ProntoFix/04-Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
+o dicionário de dados [Bd_report](Projeto_ProntoFix/04_Documentacao_Tecnica/g04-bd_report_entrega_final.pdf)
 ficheiros `create.sql`, `populate.sql` e `queries.sql` [Bd_report](Projeto_ProntoFix/05_Artefactos/Base_de_dados)
 
 ---
 
 ## 🔌 API REST 
 
-Documentação da API REST [PDF](Projeto_ProntoFix/04-Documentacao_Tecnica/ProntoFix_API_REST.pdf)
+Documentação da API REST [PDF](Projeto_ProntoFix/04_Documentacao_Tecnica/ProntoFix_API_REST.pdf)
 
 ## 📁 Estrutura do repositório
 
@@ -300,10 +300,7 @@ ProntoFix/
 |---|---|---|
 | **1.ª** | 02.10.2026 | Proposta, arquivo documental, repositório e GitHub Projects |
 | **2.ª** | 06.11.2026 | Protótipo alfa (servidor, BD e app), documentação REST v1, `create.sql`, `populate.sql`, `queries.sql`, dicionário de dados |
-| **3.ª** | 11.12.2026 | Versão final, relatório, manual do utilizador, poster, vídeo (3 min) e apresentação |
-
-![Gráfico de Gantt](Documentos/img/gantt.png)
-
+| **3.ª** | 11.12.2026 | Versão final, relatório, manual do utilizador, poster, vídeo (<3 min) e apresentação |
 ---
 
 ## 👥 Equipa
