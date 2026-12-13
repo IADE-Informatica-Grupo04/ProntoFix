@@ -372,8 +372,8 @@ ProntoFix/
 - [x] API REST
 - [x] App Flutter (cliente e prestador)
 - [X] Notificações, mapa em tempo real e QR Code
-- [ ] Testes funcionais e de usabilidade
-- [ ] Relatório final, poster e vídeo
+- [x] Testes funcionais e de usabilidade
+- [x] Relatório final, poster e vídeo
 
 ---
 
